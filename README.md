@@ -6,7 +6,7 @@
 
 # macOS Cleanup
 
-**Version 4.0.5** · Apple Silicon Mac · macOS 11 or later · [Website](https://macos-cleanup.64bit.site/) · [Support](https://macos-cleanup.64bit.site/support) · [MIT license](LICENSE) · [Changes](CHANGELOG.md)
+**Version 4.0.6** · Apple Silicon Mac · macOS 11 or later · [Website](https://macos-cleanup.64bit.site/) · [Support](https://macos-cleanup.64bit.site/support) · [MIT license](LICENSE) · [Changes](CHANGELOG.md)
 
 A local tool for careful disk cleanup on macOS. It measures first, shows you a plan, and acts only on what you approve. Most removals go to a quarantine folder from which you can restore them. It has a terminal interface and a plain command-line mode, and it never uses `sudo`.
 
@@ -71,13 +71,13 @@ Quarantine is an undo, not a backup. Keep a current backup before your first rea
 /bin/bash -c "$(curl -fsSL https://github.com/KasprowiczM/macOS_cleanup/releases/latest/download/install.sh)"
 ```
 
-The installer downloads the release package and its `SHA256SUMS` file, checks the checksum, puts the program in `~/.local/share/macos-cleanup` and links `~/.local/bin/macos-cleanup`. It needs no `git`, never uses `sudo`, never changes your settings, state or quarantine, never installs the automatic run, and never starts a cleanup. To install a specific release: `install.sh --version 4.0.5`.
+The installer downloads the release package and its `SHA256SUMS` file, checks the checksum, puts the program in `~/.local/share/macos-cleanup` and links `~/.local/bin/macos-cleanup`. It needs no `git`, never uses `sudo`, never changes your settings, state or quarantine, never installs the automatic run, and never starts a cleanup. To install a specific release: `install.sh --version 4.0.6`.
 
 To check the download yourself first:
 
 ```bash
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/macos-cleanup-4.0.5.tar.gz
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/SHA256SUMS
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/macos-cleanup-4.0.6.tar.gz
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/SHA256SUMS
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
@@ -101,7 +101,7 @@ Plain text instead:
 macos-cleanup scan
 ```
 
-Before anything real, run `macos-cleanup doctor` to see your paths, free space, Full Disk Access status and local snapshots.
+Before cleanup, run `macos-cleanup doctor` to see paths, free space, folder-access evidence and local snapshots.
 
 ## The terminal interface
 
@@ -114,7 +114,7 @@ Seven tabs, reached with `1` to `7`:
 | 3 | Quarantine | Restore a run, purge a run (you type the last part of its id), purge expired runs |
 | 4 | History | Past runs and their reports. Apply a recent plan |
 | 5 | Settings | Language and look, safety limits, rules, retention, schedule, paths, export and import |
-| 6 | Diagnostics | Health checks, Full Disk Access, layout migration preview |
+| 6 | Diagnostics | Health checks, folder access, layout migration preview |
 | 7 | Help | Keys, tiers, paths, version |
 
 Main keys: arrows move, `Enter` opens or confirms, `Tab` switches pane, `Esc` goes back (or asks to stop a running job), `1` to `7` jump to a tab, `?` opens help, `L` shows the log, `q` quits. `/` searches and `s` sorts in the lists that offer them. The bottom line always shows the keys that work right now. Full details: [USER_GUIDE.md](docs/user/USER_GUIDE.md).
@@ -179,7 +179,7 @@ Scanning, cleaning and restoring work offline; the network is used only to insta
 
 - Quarantine frees no space until you purge it, and local snapshots can hold on to deleted blocks after that. Space returns when macOS reclaims it.
 - Sizes are upper-bound estimates. APFS clones and shared blocks are not detected.
-- Without Full Disk Access some folders cannot be read. The scan is then marked partial and those sizes are lower bounds.
+- Unreadable folders, traversal errors or timed-out measurements make the scan partial; sizes are lower bounds. Grant only the folder access you need in System Settings > Privacy & Security.
 - Native tool cleanups and permanent mode cannot be undone.
 - Report-only categories are never removed. Clean them with their own tools.
 - Releases are verified by checksum, not by a cryptographic signature.

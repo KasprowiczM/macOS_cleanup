@@ -6,7 +6,7 @@
 
 # macOS Cleanup
 
-**Versione 4.0.5** · Mac con Apple Silicon · macOS 11 o successivo · [Sito web](https://macos-cleanup.64bit.site/) · [Supporto](https://macos-cleanup.64bit.site/support) · [Licenza MIT](LICENSE) · [Modifiche](CHANGELOG.md)
+**Versione 4.0.6** · Mac con Apple Silicon · macOS 11 o successivo · [Sito web](https://macos-cleanup.64bit.site/) · [Supporto](https://macos-cleanup.64bit.site/support) · [Licenza MIT](LICENSE) · [Modifiche](CHANGELOG.md)
 
 Uno strumento locale per pulire il disco con cautela su macOS. Prima misura, poi ti mostra un piano e agisce solo su ciò che approvi. La maggior parte delle rimozioni va in una cartella di quarantena da cui puoi ripristinarla. Ha un'interfaccia da terminale e una semplice modalità a riga di comando, e non usa mai `sudo`.
 
@@ -71,13 +71,13 @@ La quarantena è un annullamento, non un backup. Prima della tua prima pulizia r
 /bin/bash -c "$(curl -fsSL https://github.com/KasprowiczM/macOS_cleanup/releases/latest/download/install.sh)"
 ```
 
-L'installer scarica il pacchetto della release e il relativo file `SHA256SUMS`, verifica il checksum, mette il programma in `~/.local/share/macos-cleanup` e collega `~/.local/bin/macos-cleanup`. Non richiede `git`, non usa mai `sudo`, non modifica mai le tue impostazioni, il tuo stato o la tua quarantena, non installa mai l'esecuzione automatica e non avvia mai una pulizia. Per installare una release specifica: `install.sh --version 4.0.5`.
+L'installer scarica il pacchetto della release e il relativo file `SHA256SUMS`, verifica il checksum, mette il programma in `~/.local/share/macos-cleanup` e collega `~/.local/bin/macos-cleanup`. Non richiede `git`, non usa mai `sudo`, non modifica mai le tue impostazioni, il tuo stato o la tua quarantena, non installa mai l'esecuzione automatica e non avvia mai una pulizia. Per installare una release specifica: `install.sh --version 4.0.6`.
 
 Per verificare prima tu stesso il download:
 
 ```bash
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/macos-cleanup-4.0.5.tar.gz
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/SHA256SUMS
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/macos-cleanup-4.0.6.tar.gz
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/SHA256SUMS
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
@@ -101,7 +101,7 @@ In testo semplice, invece:
 macos-cleanup scan
 ```
 
-Prima di qualsiasi azione reale, esegui `macos-cleanup doctor` per vedere i tuoi percorsi, lo spazio libero, lo stato dell'Accesso completo al disco e gli snapshot locali.
+Prima della pulizia, esegui `macos-cleanup doctor` per vedere percorsi, spazio libero, indizi di accesso e snapshot.
 
 ## L'interfaccia da terminale
 
@@ -114,7 +114,7 @@ Sette schede, raggiungibili con `1` a `7`:
 | 3 | Quarantena | Ripristinare un'esecuzione, eliminare definitivamente un'esecuzione (digiti l'ultima parte del suo id), eliminare le esecuzioni scadute |
 | 4 | Cronologia | Esecuzioni passate e relativi report. Applicare un piano recente |
 | 5 | Impostazioni | Lingua e aspetto, limiti di sicurezza, regole, conservazione, pianificazione, percorsi, esportazione e importazione |
-| 6 | Diagnostica | Controlli di stato, Accesso completo al disco, anteprima della migrazione del layout |
+| 6 | Diagnostica | Controlli, accesso alle cartelle, anteprima della migrazione |
 | 7 | Aiuto | Tasti, livelli, percorsi, versione |
 
 Tasti principali: le frecce spostano, `Invio` (`Enter`) apre o conferma, `Tab` cambia pannello, `Esc` torna indietro (o chiede se fermare un'attività in corso), da `1` a `7` si salta a una scheda, `?` apre l'aiuto, `L` mostra il log, `q` esce. `/` cerca e `s` ordina negli elenchi che lo offrono. La riga in basso mostra sempre i tasti che funzionano in quel momento. Dettagli completi: [USER_GUIDE.md](docs/user/USER_GUIDE.md) (in inglese).
@@ -179,7 +179,7 @@ Scansione, pulizia e ripristino funzionano offline; la rete è usata solo per in
 
 - La quarantena non libera spazio finché non la elimini definitivamente, e gli snapshot locali possono poi trattenere blocchi eliminati. Lo spazio torna quando macOS lo recupera.
 - Le dimensioni sono stime per eccesso. I cloni APFS e i blocchi condivisi non vengono rilevati.
-- Senza Accesso completo al disco alcune cartelle non possono essere lette. La scansione viene allora contrassegnata come parziale e quelle dimensioni sono limiti inferiori.
+- Cartelle illeggibili, errori di attraversamento o timeout rendono la scansione parziale; le dimensioni sono limiti inferiori. Concedi solo gli accessi necessari in Impostazioni di Sistema > Privacy e sicurezza.
 - Le pulizie con strumenti nativi e la modalità permanente non si possono annullare.
 - Le categorie «solo report» non vengono mai rimosse. Puliscile con i loro strumenti.
 - Le release sono verificate tramite checksum, non tramite firma crittografica.

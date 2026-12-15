@@ -57,6 +57,9 @@ ${_report_redaction}
 |:-------|:------|
 | $(_report_total_label) | **$(bytes_to_human "$TOTAL_WOULD_FREE_BYTES")** |
 EOF
+    if [[ "${UNATTENDED_PURGE_FAILED:-0}" == "1" ]]; then
+        echo "| Expired quarantine | $(t cli_expired_purge_failed) |" >> "$REPORT_FILE"
+    fi
     # Phase 3: locations macOS did not let us read fully are not "0 B".
     local _unreadable
     _unreadable="$(analysis_unreadable_count 2>/dev/null)" || _unreadable=0

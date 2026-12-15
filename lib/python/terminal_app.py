@@ -1561,11 +1561,11 @@ def _open_with_finder(command, text=None):
     """Run ``open -R path`` or ``pbcopy``; never through a shell."""
     ok = command[0] == '/usr/bin/pbcopy' or (command[0] == '/usr/bin/open' and (
         (len(command) == 3 and command[1] == '-R' and command[2].startswith('/')) or
-        (len(command) == 2 and command[1].startswith('x-apple.systempreferences:'))))
+        (len(command) == 3 and command[1:] == ['-b', 'com.apple.systempreferences'])))
     if not ok:
         raise ValueError('unsupported_helper')
     subprocess.run(command, input=text.encode('utf-8') if text is not None else None, timeout=10,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
 
 
 def system_info():

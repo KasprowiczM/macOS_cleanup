@@ -228,7 +228,9 @@ i18n_get_fr() {
         cli_v4_schedule_needs_yes) echo "Non installé : confirmez avec --yes (pas de terminal pour demander)." ;;
         cli_v4_schedule_verb) echo "--schedule exige install, remove ou status (reçu '$2')" ;;
         cli_v4_help_title) echo "Commandes autonomes (lecture seule sauf mention contraire)" ;;
-        cli_v4_help_doctor) echo "Diagnostic : chemins, environnement, disque, accès complet au disque" ;;
+        cli_expired_purge_failed) echo "Impossible de purger la quarantaine expirée ; certains historiques peuvent subsister." ;;
+        cli_quarantine_inspect_failed) echo "Impossible de vérifier le dossier de quarantaine" ;;
+        cli_v4_help_doctor) echo "Diagnostic : chemins, environnement, disque, accès aux dossiers" ;;
         cli_v4_help_history) echo "Exécutions passées, les plus récentes d'abord" ;;
         cli_v4_help_categories) echo "Catégories avec leurs modes" ;;
         cli_v4_help_quarantine) echo "(avec --json) liste de la quarantaine en JSON" ;;

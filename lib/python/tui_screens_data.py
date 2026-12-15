@@ -18,7 +18,7 @@ from tui_widgets import Rect, clip, duration, pad, plain, scroll_window, text_wi
 
 RUN_TYPES = ('all', 'scan', 'preview', 'clean', 'apply', 'restore', 'purge', 'unattended', 'unknown')
 EXPIRY_SOON_DAYS = 3
-FDA_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
+FDA_URL = 'com.apple.systempreferences'
 
 
 def row_type(row):
@@ -649,7 +649,7 @@ class Diagnostics(Screen):
             app.models.refresh('doctor')
         elif action == 'fda':
             try:
-                app.opener(['/usr/bin/open', FDA_URL])
+                app.opener(['/usr/bin/open', '-b', FDA_URL])
             except Exception as exc:
                 app.notify(app.t('ui_error', message=plain(exc)), 'status_warn')
         elif action == 'migrate':

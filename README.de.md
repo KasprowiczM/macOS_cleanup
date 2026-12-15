@@ -6,7 +6,7 @@
 
 # macOS Cleanup
 
-**Version 4.0.5** · Apple-Silicon-Mac · macOS 11 oder neuer · [Website](https://macos-cleanup.64bit.site/) · [Support](https://macos-cleanup.64bit.site/support) · [MIT-Lizenz](LICENSE) · [Änderungen](CHANGELOG.md)
+**Version 4.0.6** · Apple-Silicon-Mac · macOS 11 oder neuer · [Website](https://macos-cleanup.64bit.site/) · [Support](https://macos-cleanup.64bit.site/support) · [MIT-Lizenz](LICENSE) · [Änderungen](CHANGELOG.md)
 
 Ein lokales Werkzeug für behutsames Aufräumen der Festplatte unter macOS. Es misst zuerst, zeigt Ihnen einen Plan und handelt nur dort, wo Sie zustimmen. Die meisten Entfernungen landen in einem Quarantäneordner, aus dem Sie sie wiederherstellen können. Es hat eine Terminaloberfläche und einen einfachen Kommandozeilenmodus und verwendet niemals `sudo`.
 
@@ -71,13 +71,13 @@ Die Quarantäne ist ein Rückgängig-Mechanismus, kein Backup. Legen Sie vor der
 /bin/bash -c "$(curl -fsSL https://github.com/KasprowiczM/macOS_cleanup/releases/latest/download/install.sh)"
 ```
 
-Das Installationsprogramm lädt das Release-Paket und seine Datei `SHA256SUMS` herunter, prüft die Prüfsumme, legt das Programm in `~/.local/share/macos-cleanup` ab und verlinkt `~/.local/bin/macos-cleanup`. Es braucht kein `git`, verwendet nie `sudo`, ändert nie Ihre Einstellungen, Ihre Zustandsdaten oder Ihre Quarantäne, installiert nie den automatischen Lauf und startet nie eine Bereinigung. So installieren Sie ein bestimmtes Release: `install.sh --version 4.0.5`.
+Das Installationsprogramm lädt das Release-Paket und seine Datei `SHA256SUMS` herunter, prüft die Prüfsumme, legt das Programm in `~/.local/share/macos-cleanup` ab und verlinkt `~/.local/bin/macos-cleanup`. Es braucht kein `git`, verwendet nie `sudo`, ändert nie Ihre Einstellungen, Ihre Zustandsdaten oder Ihre Quarantäne, installiert nie den automatischen Lauf und startet nie eine Bereinigung. So installieren Sie ein bestimmtes Release: `install.sh --version 4.0.6`.
 
 So prüfen Sie den Download zuerst selbst:
 
 ```bash
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/macos-cleanup-4.0.5.tar.gz
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/SHA256SUMS
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/macos-cleanup-4.0.6.tar.gz
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/SHA256SUMS
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
@@ -101,7 +101,7 @@ Stattdessen als einfacher Text:
 macos-cleanup scan
 ```
 
-Führen Sie vor jeder echten Aktion `macos-cleanup doctor` aus, um Ihre Pfade, den freien Speicher, den Status des Festplattenvollzugriffs und lokale Snapshots zu sehen.
+Führen Sie vor der Bereinigung `macos-cleanup doctor` aus, um Pfade, freien Speicher, Hinweise auf Ordnerzugriff und Snapshots zu sehen.
 
 ## Die Terminaloberfläche
 
@@ -114,7 +114,7 @@ Sieben Tabs, erreichbar mit `1` bis `7`:
 | 3 | Quarantäne | Einen Lauf wiederherstellen, einen Lauf endgültig löschen (Sie tippen den letzten Teil seiner ID), abgelaufene Läufe endgültig löschen |
 | 4 | Verlauf | Frühere Läufe und ihre Berichte. Einen aktuellen Plan anwenden |
 | 5 | Einstellungen | Sprache und Aussehen, Sicherheitsgrenzen, Regeln, Aufbewahrung, Zeitplan, Pfade, Export und Import |
-| 6 | Diagnose | Gesundheitsprüfungen, Festplattenvollzugriff, Vorschau der Layout-Migration |
+| 6 | Diagnose | Prüfungen, Ordnerzugriff, Vorschau der Migration |
 | 7 | Hilfe | Tasten, Stufen, Pfade, Version |
 
 Haupttasten: Pfeile bewegen, `Enter` öffnet oder bestätigt, `Tab` wechselt das Fenster, `Esc` geht zurück (oder fragt, ob ein laufender Auftrag gestoppt werden soll), `1` bis `7` springen zu einem Tab, `?` öffnet die Hilfe, `L` zeigt das Protokoll, `q` beendet. `/` sucht und `s` sortiert in den Listen, die das anbieten. Die untere Zeile zeigt immer die Tasten, die gerade funktionieren. Alle Details: [USER_GUIDE.md](docs/user/USER_GUIDE.md) (auf Englisch).
@@ -179,7 +179,7 @@ Scannen, Bereinigen und Wiederherstellen funktionieren offline; das Netzwerk wir
 
 - Die Quarantäne gibt keinen Speicherplatz frei, bis Sie sie endgültig löschen, und lokale Snapshots können gelöschte Blöcke danach noch festhalten. Der Platz kommt zurück, wenn macOS ihn freigibt.
 - Größen sind Schätzungen nach oben. APFS-Klone und gemeinsam genutzte Blöcke werden nicht erkannt.
-- Ohne Festplattenvollzugriff lassen sich einige Ordner nicht lesen. Der Scan wird dann als partiell markiert, und diese Größen sind Untergrenzen.
+- Nicht lesbare Ordner, Traversierungsfehler oder Zeitüberschreitungen machen den Scan partiell; Größen sind Untergrenzen. Gewähren Sie nur nötigen Zugriff unter Systemeinstellungen > Datenschutz und Sicherheit.
 - Bereinigungen mit nativen Werkzeugen und der dauerhafte Modus lassen sich nicht rückgängig machen.
 - Kategorien „nur Bericht“ werden nie entfernt. Bereinigen Sie sie mit ihren eigenen Werkzeugen.
 - Releases werden per Prüfsumme verifiziert, nicht per kryptografischer Signatur.

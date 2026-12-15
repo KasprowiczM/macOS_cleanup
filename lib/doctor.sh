@@ -91,7 +91,9 @@ mc_fda_probe() {
         esac
         i=$(( i + 1 ))
     done
-    if [ "$strong_read" -gt 0 ]; then
+    if [ "$strong_read" -gt 0 ] && [ "$(( strong_denied + weak_denied ))" -gt 0 ]; then
+        MC_FDA_VERDICT="unknown"
+    elif [ "$strong_read" -gt 0 ]; then
         MC_FDA_VERDICT="likely_granted"
     elif [ "$strong_denied" -gt 0 ]; then
         MC_FDA_VERDICT="likely_missing"
@@ -110,9 +112,9 @@ mc_fda_probe() {
 
 mc_doctor_guidance_text() {
     case "${1-}" in
-        fda_granted) REPLY="Full Disk Access looks granted." ;;
-        fda_missing) REPLY="Full Disk Access looks missing: open System Settings > Privacy & Security > Full Disk Access, enable your terminal app, then restart it." ;;
-        *) REPLY="Full Disk Access could not be checked; if a scan reports unreadable folders, grant it in System Settings > Privacy & Security > Full Disk Access." ;;
+        fda_granted) REPLY="Some protected folders are readable; other folders may still be restricted." ;;
+        fda_missing) REPLY="Some folders are unreadable. Check your terminal’s folder permissions in System Settings > Privacy & Security." ;;
+        *) REPLY="Folder access is uncertain; check individual folder permissions in System Settings > Privacy & Security." ;;
     esac
 }
 
@@ -509,6 +511,8 @@ _dr_rules_overlay_check() {
         value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
         value="${value%\"}"; value="${value#\"}"; value="${value%\'}"; value="${value#\'}"
         n=$(( n + 1 ))
+        # Match the literal spellings in the configuration, not the current home.
+        # shellcheck disable=SC2088
         case "$value" in
             /*|'~'|'~/'*|'$HOME'|'$HOME/'*) ;;
             *) [ -n "$bad" ] || bad="$value" ;;

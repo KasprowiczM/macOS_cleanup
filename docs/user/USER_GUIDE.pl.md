@@ -1,6 +1,6 @@
 # Przewodnik użytkownika (polski)
 
-**macOS Cleanup 4.0.5** · Mac z Apple Silicon · macOS 11 lub nowszy
+**macOS Cleanup 4.0.6** · Mac z Apple Silicon · macOS 11 lub nowszy
 
 ## Co robi
 
@@ -144,7 +144,7 @@ Sekcje: wygląd, bezpieczeństwo, reguły, wydajność, historia, harmonogram, �
 
 | Klawisz | Działanie |
 |---------|-----------|
-| `F` | Otwórz panel „Pełny dostęp do dysku” w Ustawieniach systemowych |
+| `F` | Otwórz Ustawienia systemowe |
 | `M` | Pokaż wynik `macos-cleanup migrate --preview` |
 | `u` | Pokaż ścieżki, których nie dało się odczytać |
 | `P` | Pokaż ścieżki chronione |
@@ -162,7 +162,7 @@ Klawisze, krótkie wyjaśnienie poziomów, Twoje ścieżki, wersja i licencja. `
 
 **Czyszczenie** bez żadnej z tych opcji (`macos-cleanup clean`) przechodzi po kolei przez sekcje, wyjaśnia każdą i pyta. Kategorie z poziomu „do przeglądu” zawsze pytają.
 
-Przed przebiegiem zmieniającym pliki narzędzie sprawdza, czy nie działa inny taki przebieg (wykluczają się nawzajem), ostrzega, gdy nie wykryje świeżej kopii zapasowej, a przy braku pełnego dostępu do dysku ostrzega, że skan jest częściowy.
+Przed przebiegiem zmieniającym pliki narzędzie sprawdza, czy nie działa inny taki przebieg (wykluczają się nawzajem), ostrzega, gdy nie wykryje świeżej kopii zapasowej, i zgłasza niepełne pomiary jako częściowe.
 
 ## Wiersz poleceń
 
@@ -229,7 +229,7 @@ Działają w `bash cleanup_all.sh` i tam, gdzie mają sens, są przekazywane prz
 | `--schedule install\|remove\|status`, `--time HH:MM` | install, remove | Zarządzanie uruchamianiem automatycznym |
 | `--cli` | — | Nigdy nie otwieraj interfejsu |
 | `--tui` | tak | Wymagaj interfejsu. Bez terminala kończy się kodem 2 |
-| `--version`, `--help` | tak | Wersja (`macos-cleanup 4.0.5`) i pomoc |
+| `--version`, `--help` | tak | Wersja (`macos-cleanup 4.0.6`) i pomoc |
 
 **`--permanent` usuwa na zawsze.** Niczego nie da się przywrócić. Przebieg automatyczny nigdy go nie używa, a jest to ustawienie, które trzeba wybrać świadomie (`remove_mode`). Nawet wtedy folder, którego nie da się w pełni odczytać, nie jest usuwany w trybie trwałym.
 
@@ -339,13 +339,13 @@ Szacunek dla skanu, który nie mógł wszystkiego odczytać, jest oznaczany jako
 
 Skan nigdy nie czeka na jedno zawieszone narzędzie. Każdy zewnętrzny program, który uruchamia (pomiary rozmiarów, `find`, `df`, `diskutil`, `mdfind`, menedżery pakietów, `brew`, `docker`, `tmutil`, `xcrun`), ma limit czasu, a sprawdzenie, które go przekroczy, liczy się jako „nie zmierzono”, nigdy jako 0 bajtów. Czas, jaki zajęła każda kategoria, jest zapisywany w `engine.log` przebiegu (`scan time: <kategoria> <sekundy>s`) i w jego zdarzeniach.
 
-## Pełny dostęp do dysku
+## Dostęp do folderów
 
-macOS ukrywa niektóre foldery (dane Safari, Mail, Wiadomości i inne) przed programami bez pełnego dostępu do dysku. Narzędzie nie ma sposobu, by zapytać macOS, czy ma dostęp, więc sprawdza kilka chronionych miejsc, wypisując same nazwy i nigdy nie czytając zawartości plików: `~/Library/Mail`, `~/Library/Safari`, `~/Library/Application Support/com.apple.TCC` oraz, jako słabszą wskazówkę, `~/Library/Containers` (tylko listę nazw). Wynik to `granted`, `denied` albo `unknown`. Nigdy nie zagląda do prywatnych folderów wewnątrz kontenerów innych aplikacji, bo to powoduje wyświetlenie przez macOS okna z prośbą o zgodę.
+Diagnostyka wypisuje nazwy kilku chronionych lokalizacji; nie ustala dostępu do całego systemu. Czytelny wynik jest ograniczoną wskazówką; mieszane wyniki czytelne i odmowy dają `unknown`. Nieczytelne foldery, błędy przechodzenia lub przekroczenia czasu pomiaru oznaczają skan częściowy, a rozmiary są dolnymi granicami. Narzędzie nie obchodzi ograniczeń.
 
-Gdy dostępu brakuje, narzędzie ostrzega raz, oznacza skan jako częściowy i działa dalej. Nigdy nie próbuje obejść ograniczenia. Folder, którego nie da się w pełni odczytać, nie jest usuwany w trybie trwałym.
+W Diagnostyce naciśnij `F`, aby otworzyć Ustawienia systemowe, a następnie sprawdź Prywatność i ochronę dla terminala i folderów. Nadaj tylko potrzebny dostęp; macOS może oferować dostęp do wybranych folderów lub pytanie za każdym razem. Zobacz [informacje Apple o zabezpieczeniach](https://support.apple.com/en-us/150143) i [informacje o macOS 27.3](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes).
 
-Aby nadać dostęp: otwórz Ustawienia systemowe, przejdź do Prywatność i ochrona, potem Pełny dostęp do dysku i dodaj swoją aplikację terminala. W interfejsie karta Diagnostyka, a na niej `F`, otwiera ten panel. Potem uruchom terminal ponownie. Pełny dostęp do dysku jest opcjonalny: narzędzie działa bez niego, z mniej kompletnymi liczbami.
+Przywracanie zachowuje pominięte puste katalogi i pozostawia przebieg kwarantanny, gdy nie może sprawdzić zawartości. Wybór DeviceSupport jest pomijany, gdy niepełna lista uniemożliwia ustalenie najnowszej wersji.
 
 ## Uruchamianie automatyczne
 
@@ -374,7 +374,7 @@ Nigdy nie uruchamia narzędzia natywnego (`npm`, `pnpm`, `pip`, `brew`, `docker`
 | Wpisanie `macos-cleanup` lub `mac-cleanup` uruchamia inny program | Inny program wcześniej w `PATH` ma tę nazwę (instalator podaje plik). Usuń go lub zmień mu nazwę albo uruchom `~/.local/bin/macos-cleanup` pełną ścieżką |
 | Interfejs się nie otwiera | Potrzebuje terminala, `TERM` innego niż `dumb` i Pythona 3.9 lub nowszego. `macos-cleanup scan` działa bez niego. `--tui` kończy się kodem 2, gdy nie może wystartować |
 | „Another run is active” (działa inny przebieg) | Przebiegi zmieniające pliki wykluczają się nawzajem, także z przebiegiem wersji 3.x. Poczekaj na jego koniec. Blokada pozostawiona przez przerwany przebieg jest odzyskiwana automatycznie |
-| Skan pokazuje „partial” (częściowy) | Nie udało się odczytać niektórych folderów. Zobacz [Pełny dostęp do dysku](#pełny-dostęp-do-dysku) |
+| Skan pokazuje „partial” (częściowy) | Nie udało się odczytać niektórych folderów. Zobacz [Dostęp do folderów](#dostęp-do-folderów) |
 | Pomiar jest znacznie niższy niż szacunek | Zobacz [Uczciwe liczenie miejsca](#uczciwe-liczenie-miejsca). Sprawdź `macos-cleanup quarantine list` i `macos-cleanup doctor` pod kątem migawek |
 | Kategoria została pominięta z podanym powodem | Powód jest w raporcie. `in_use` — program-właściciel był uruchomiony; `too_recent` — element zmienił się w ramach Twojego minimalnego wieku; `needs_permanent` — leży poza Twoim folderem domowym; `protected_path` — jest na liście chronionej |
 | Plan odrzucony | Plan jest zbyt stary, z 3.x, edytowany albo z innego Maca lub od innego użytkownika. Uruchom `macos-cleanup plan` ponownie |

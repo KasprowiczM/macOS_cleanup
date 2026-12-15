@@ -228,7 +228,9 @@ i18n_get_de() {
         cli_v4_schedule_needs_yes) echo "Nicht installiert: mit --yes bestätigen (kein Terminal zum Nachfragen)." ;;
         cli_v4_schedule_verb) echo "--schedule braucht install, remove oder status (erhalten: '$2')" ;;
         cli_v4_help_title) echo "Eigenständige Befehle (nur lesend, sofern nicht anders angegeben)" ;;
-        cli_v4_help_doctor) echo "Diagnose: Pfade, Laufzeit, Datenträger, Festplattenvollzugriff" ;;
+        cli_expired_purge_failed) echo "Abgelaufene Quarantäne konnte nicht gelöscht werden; einige Läufe bleiben möglicherweise erhalten." ;;
+        cli_quarantine_inspect_failed) echo "Quarantäneverzeichnis konnte nicht geprüft werden" ;;
+        cli_v4_help_doctor) echo "Diagnose: Pfade, Laufzeit, Datenträger, Ordnerzugriff" ;;
         cli_v4_help_history) echo "Frühere Läufe, neueste zuerst" ;;
         cli_v4_help_categories) echo "Kategorien mit ihren Modi" ;;
         cli_v4_help_quarantine) echo "(mit --json) Quarantäne-Liste als JSON" ;;

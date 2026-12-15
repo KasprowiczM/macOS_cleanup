@@ -2322,11 +2322,13 @@ RESTORE_RUN_ID=""
 _restore_load_rows() {
     local manifest="$1" q_b64 p_b64 bytes source_path target_path n=0
     RESTORE_ROW_SRC=(); RESTORE_ROW_ORIG=(); RESTORE_ROW_BYTES=(); RESTORE_ROW_SEL=(); RESTORE_ROW_DONE=()
+    RESTORE_ROWS_INVALID=0
     while IFS=$'\t' read -r q_b64 p_b64 bytes || [[ -n "${q_b64:-}${p_b64:-}${bytes:-}" ]]; do
-        [[ -z "${q_b64:-}" || -z "${p_b64:-}" ]] && continue
-        source_path="$(base64_decode_string "$q_b64" || true)"
-        target_path="$(base64_decode_string "$p_b64" || true)"
-        if [[ -z "$source_path" || -z "$target_path" ]]; then
+        [[ -n "${q_b64:-}${p_b64:-}${bytes:-}" ]] || continue
+        if ! source_path="$(base64_decode_string "$q_b64")" \
+            || ! target_path="$(base64_decode_string "$p_b64")" \
+            || [[ -z "$source_path" || -z "$target_path" ]]; then
+            RESTORE_ROWS_INVALID=1
             record_skipped_item "Invalid restore record in ${manifest}"
             continue
         fi
@@ -2337,7 +2339,7 @@ _restore_load_rows() {
         RESTORE_ROW_SEL[$n]=1
         RESTORE_ROW_DONE[$n]=0
         n=$(( n + 1 ))
-    done < "$manifest"
+    done < "$manifest" || RESTORE_ROWS_INVALID=1
     RESTORE_ROW_COUNT="$n"
     RESTORE_RUN_ID=""
     if (( n > 0 )); then
@@ -2352,6 +2354,7 @@ _restore_load_rows() {
     return 0
 }
 RESTORE_ROW_COUNT=0
+RESTORE_ROWS_INVALID=0
 
 # Mark rows that the run's journal records as restored (the manifest itself is
 # never rewritten).
@@ -2753,19 +2756,43 @@ restore_quarantine_manifest() {
     return 0
 }
 
-# _restore_remove_emptied_runs — a quarantine run that a restore has emptied has
-# nothing left to restore from: remove its folder (the run stays in History, which
-# lives in the state folder). Only a real run folder whose items/ exists and holds
-# no file, link or other non-directory entry is removed; one skipped item keeps
-# its run. The removal is the purge path's own (direct_remove), never a quarantine move.
+# An empty directory can itself be payload. Only directories that lead to
+# recorded payload paths may remain, and every recorded payload must be gone.
+_restore_items_are_scaffolding() {
+    local items="$1" i source entry scaffolding
+    for (( i=0; i<RESTORE_ROW_COUNT; i++ )); do
+        source="${RESTORE_ROW_SRC[$i]}"
+        case "$source" in
+            "$items/"*) [[ ! -e "$source" && ! -L "$source" ]] || return 1 ;;
+        esac
+    done
+    find "$items" -mindepth 1 -print0 2>/dev/null | while IFS= read -r -d '' entry; do
+        [[ -d "$entry" && ! -L "$entry" ]] || return 1
+        scaffolding=0
+        for (( i=0; i<RESTORE_ROW_COUNT; i++ )); do
+            if [[ "${RESTORE_ROW_SRC[$i]}" == "$entry/"* ]]; then
+                scaffolding=1
+                break
+            fi
+        done
+        (( scaffolding == 1 )) || return 1
+    done || return 1
+    [[ "${PIPESTATUS[0]}" == 0 ]]
+}
+
+# Remove a run only after checking its own manifest and successfully inspecting
+# all remaining entries. The restore itself stays in History.
 RESTORE_TOUCHED_RUNS=""
 _restore_remove_emptied_runs() {
-    local run size cleaned_before
+    local run manifest size cleaned_before
+    (( RESTORE_ROWS_INVALID == 0 )) || return 0
     while IFS= read -r run; do
         [[ -n "$run" ]] || continue
         is_quarantine_run_dir "$run" || continue
-        [[ -d "$run/items" && ! -L "$run/items" ]] || continue
-        [[ -z "$(find "$run/items" ! -type d -print -quit 2>/dev/null)" ]] || continue
+        [[ ! -L "$run" && -d "$run/items" && ! -L "$run/items" ]] || continue
+        manifest="$(_restore_manifest_for_run "${run##*/}")" || continue
+        [[ "$manifest" -ef "$RESTORE_MANIFEST_PATH" ]] || continue
+        _restore_items_are_scaffolding "$run/items" || continue
         size="$(path_size_bytes "$run")"
         cleaned_before="${TOTAL_CLEANED_BYTES:-0}"
         if direct_remove "$run" "$size" 0 "restore_emptied_run"; then
@@ -2937,6 +2964,10 @@ purge_quarantine() {
         if [[ ! -d "$QUARANTINE_ROOT" ]]; then
             print_skip "Quarantine directory does not exist."
             return 0
+        fi
+        if ! ls -A "$QUARANTINE_ROOT" >/dev/null 2>&1; then
+            print_error "$(t cli_quarantine_inspect_failed): ${QUARANTINE_ROOT}"
+            return 1
         fi
         for run_dir in "${QUARANTINE_ROOT}"/*; do
             [[ -d "$run_dir" ]] || continue

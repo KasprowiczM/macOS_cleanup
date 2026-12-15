@@ -93,7 +93,6 @@ cmd = sys.argv[2:]
 try:
     result = subprocess.run(
         cmd,
-        stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         timeout=seconds,
     )
@@ -102,7 +101,6 @@ except subprocess.TimeoutExpired:
 except OSError:
     sys.exit(127)
 
-sys.stdout.buffer.write(result.stdout)
 sys.exit(result.returncode)
 PY
         return $?
@@ -139,6 +137,32 @@ NATIVE_QUERY_TIMEOUT="${NATIVE_QUERY_TIMEOUT:-20}"
 SCAN_TOOL_TIMEOUT="${SCAN_TOOL_TIMEOUT:-20}"
 SCAN_FIND_TIMEOUT="${SCAN_FIND_TIMEOUT:-120}"
 SCAN_SIZE_TIMEOUT="${SCAN_SIZE_TIMEOUT:-120}"
+
+# Stream the readable entries even when a walk cannot finish. The run-scoped
+# record survives the process substitution that consumes find's output.
+_scan_find() {
+    local root="$1" rc=0
+    shift
+    optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$root" "$@" 2>/dev/null || rc=$?
+    case "$rc" in
+        0) ;;
+        124) analysis_record_unreadable "find_timeout" "$root" ;;
+        *) analysis_record_unreadable "find_unreadable" "$root" ;;
+    esac
+    return "$rc"
+}
+
+# Compare bytes rather than distinct paths: a second analyzer may fail to read
+# a folder already recorded by an earlier analyzer.
+_scan_unreadable_size() {
+    local file
+    file="$(analysis_unreadable_file)"
+    if [[ -f "$file" ]]; then
+        wc -c < "$file"
+    else
+        printf '0\n'
+    fi
+}
 
 # scan_mark <id>... — per-category scan time inside an analyzer that measures several categories
 # (analyze_dev_environment sizes 21 in one go). A mark closes the previous one: the seconds since
@@ -266,7 +290,7 @@ analyze_application_inventory() {
         while IFS= read -r -d '' app; do
             FOUND_INSTALLED_APPS+=("$app")
             count=$(( count + 1 ))
-        done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$dir" -maxdepth 2 -name "*.app" -print0 2>/dev/null)
+        done < <(_scan_find "$dir" -maxdepth 2 -name "*.app" -print0)
     done
 
     if (( count > 0 )) && (( ${#FOUND_INSTALLED_APPS[@]} > 0 )); then
@@ -312,13 +336,13 @@ analyze_application_inventory() {
     fi
 }
 
-# _overview_scan_events <start|end> <t0> <id>... — the scan-phase events of the report-only overview
+# _overview_scan_events <start|end> <t0> <partial> <id>... — the scan-phase events of the report-only overview
 # categories (V4 section 3). analyze_mail_storage and analyze_browser_storage are run directly by the
 # full scan, not through _run_analyzer_scan_events, so without this the result views never hear of
 # browser-caches, browser-data, mail-data and mail-downloads. No-ops without the event channel.
 _overview_scan_events() {
-    local what="$1" t0="${2:-0}" id unit bytes
-    shift 2
+    local what="$1" t0="$2" partial="$3" id unit bytes
+    shift 3
     for id in "$@"; do
         if [[ "$what" == "start" ]]; then
             mc_group_start "$id" scan
@@ -326,7 +350,7 @@ _overview_scan_events() {
             reg_get "$id" unit 2>/dev/null || REPLY=bytes
             unit="${REPLY:-bytes}"
             bytes="$(catbytes_get "$id")"
-            mc_group_sized "$id" "${bytes:-0}" 0 0 "$unit"
+            mc_group_sized "$id" "${bytes:-0}" 0 "$partial" "$unit"
             mc_group_end "$id" scan $(( SECONDS - t0 ))
         fi
     done
@@ -335,8 +359,9 @@ _overview_scan_events() {
 
 analyze_mail_storage() {
     print_section "$(t "mail_analysis_title")"
-    local _ov_t0=$SECONDS
-    _overview_scan_events start "$_ov_t0" mail-data mail-downloads
+    local _ov_t0=$SECONDS before_bytes partial=0
+    before_bytes="$(_scan_unreadable_size)"
+    _overview_scan_events start "$_ov_t0" 0 mail-data mail-downloads
 
     local mail_dir="$HOME/Library/Mail"
     local mail_container="$HOME/Library/Containers/com.apple.mail"
@@ -379,13 +404,15 @@ analyze_mail_storage() {
     else
         print_info "$(t "mail_danger")"
     fi
-    _overview_scan_events end "$_ov_t0" mail-data mail-downloads
+    [[ "$before_bytes" == "$(_scan_unreadable_size)" ]] || partial=1
+    _overview_scan_events end "$_ov_t0" "$partial" mail-data mail-downloads
 }
 
 analyze_browser_storage() {
     print_section "$(t "browsers_section")"
-    local _ov_t0=$SECONDS
-    _overview_scan_events start "$_ov_t0" browser-caches browser-data
+    local _ov_t0=$SECONDS before_bytes partial=0
+    before_bytes="$(_scan_unreadable_size)"
+    _overview_scan_events start "$_ov_t0" 0 browser-caches browser-data
 
     FOUND_BROWSER_CACHE_ITEMS=()
     FOUND_BROWSER_DATA_ITEMS=()
@@ -442,7 +469,8 @@ analyze_browser_storage() {
     if (( total_cache == 0 && total_data == 0 )); then
         print_ok "$(t "browsers_ok")"
     fi
-    _overview_scan_events end "$_ov_t0" browser-caches browser-data
+    [[ "$before_bytes" == "$(_scan_unreadable_size)" ]] || partial=1
+    _overview_scan_events end "$_ov_t0" "$partial" browser-caches browser-data
 }
 
 # PF2: skip expensive home-dir enumeration for single-category runs.
@@ -635,12 +663,12 @@ analyze_trash() {
         count=$(( count + 1 ))
         FOUND_TRASH_ITEMS+=("$item")
         size_list+="${bytes} ${item}"$'\n'
-    done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$trash_dir" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+    done < <(_scan_find "$trash_dir" -mindepth 1 -maxdepth 1 -print0)
 
     catbytes_set "trash" "$total"
 
     if (( count == 0 )); then
-        print_ok "$(t "trash_empty")"
+        analysis_path_partial "$trash_dir" || print_ok "$(t "trash_empty")"
         return
     fi
 
@@ -685,12 +713,12 @@ analyze_user_caches() {
         claim_path "$item" "$b"
         total=$(( total + b ))
         size_list+="${b} ${item}"$'\n'
-    done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$cache_base" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+    done < <(_scan_find "$cache_base" -mindepth 1 -maxdepth 1 -print0)
 
     catbytes_set "user-caches" "$total"
 
     if (( ${#FOUND_USER_CACHES[@]} == 0 )); then
-        print_ok "$(t "user_caches_ok")"
+        analysis_path_partial "$cache_base" || print_ok "$(t "user_caches_ok")"
         return
     fi
 
@@ -856,8 +884,8 @@ analyze_logs() {
                     FOUND_SYSTEM_LOGS+=("$f")
                     total_system=$(( total_system + bytes ))
                 fi
-            done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$dir" -maxdepth 4 -type f \( -name "*.log" -o -name "*.log.gz" -o -name "*.log.[0-9]*" \) \
-                -mtime "+${LOG_MAX_AGE_DAYS}" -print0 2>/dev/null)
+            done < <(_scan_find "$dir" -maxdepth 4 -type f \( -name "*.log" -o -name "*.log.gz" -o -name "*.log.[0-9]*" \) \
+                -mtime "+${LOG_MAX_AGE_DAYS}" -print0)
         else
             while IFS= read -r -d '' f; do
                 is_protected_path "$f" && continue
@@ -865,8 +893,8 @@ analyze_logs() {
                 bytes=$(path_size_bytes "$f")
                 FOUND_SYSTEM_LOGS+=("$f")
                 total_system=$(( total_system + bytes ))
-            done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$dir" -maxdepth 4 -type f \( -name "*.log" -o -name "*.log.gz" -o -name "*.log.[0-9]*" \) \
-                -mtime "+${LOG_MAX_AGE_DAYS}" -print0 2>/dev/null)
+            done < <(_scan_find "$dir" -maxdepth 4 -type f \( -name "*.log" -o -name "*.log.gz" -o -name "*.log.[0-9]*" \) \
+                -mtime "+${LOG_MAX_AGE_DAYS}" -print0)
         fi
     done
 
@@ -910,9 +938,9 @@ analyze_diagnostic_reports() {
             FOUND_DIAGNOSTIC_REPORTS+=("$f")
             total=$(( total + b ))
             count=$(( count + 1 ))
-        done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$dir" -maxdepth 2 -type f \
+        done < <(_scan_find "$dir" -maxdepth 2 -type f \
             \( -name "*.crash" -o -name "*.spin" -o -name "*.hang" -o -name "*.ips" -o -name "*.diag" \) \
-            -mtime "+${LOG_MAX_AGE_DAYS}" -print0 2>/dev/null)
+            -mtime "+${LOG_MAX_AGE_DAYS}" -print0)
     done
 
     catbytes_set "diagnostic-reports" "$total"
@@ -958,10 +986,10 @@ analyze_tmp() {
             bytes=$(path_size_bytes "$f")
             FOUND_TMP_FILES+=("$f")
             total=$(( total + bytes ))
-        done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$dir" -maxdepth 2 -type f \
+        done < <(_scan_find "$dir" -maxdepth 2 -type f \
             -not -name ".DS_Store" \
             -mmin "+$(( TMP_MAX_AGE_HOURS * 60 ))" \
-            -print0 2>/dev/null)
+            -print0)
     done
 
     catbytes_set "tmp" "$total"
@@ -1022,7 +1050,7 @@ analyze_app_leftovers() {
                     size_list+="${b} ${item}"$'\n'
                 fi
             fi
-        done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$search_dir" -maxdepth 1 -mindepth 1 -print0 2>/dev/null)
+        done < <(_scan_find "$search_dir" -maxdepth 1 -mindepth 1 -print0)
     done
 
     catbytes_set "app-leftovers" "$total"
@@ -1193,7 +1221,7 @@ analyze_dev_environment() {
                 local pnpm_store_root pnpm_stale_total=0 pnpm_stale_dir pnpm_stale_size
                 pnpm_store_root="$(dirname "$pnpm_cache")"
                 if [[ "$(basename "$pnpm_store_root")" == "store" ]]; then
-                    while IFS= read -r pnpm_stale_dir; do
+                    while IFS= read -r -d '' pnpm_stale_dir; do
                         [[ -z "$pnpm_stale_dir" ]] && continue
                         [[ "$pnpm_stale_dir" == "$pnpm_cache" ]] && continue
                         is_protected_path "$pnpm_stale_dir" && continue
@@ -1202,7 +1230,7 @@ analyze_dev_environment() {
                         (( pnpm_stale_size > 0 )) || continue
                         FOUND_DEV_ITEMS+=("pnpm_stale_store:$pnpm_stale_dir")
                         pnpm_stale_total=$(( pnpm_stale_total + pnpm_stale_size ))
-                    done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$pnpm_store_root" -mindepth 1 -maxdepth 1 -type d -name 'v*' 2>/dev/null)
+                    done < <(_scan_find "$pnpm_store_root" -mindepth 1 -maxdepth 1 -type d -name 'v*' -print0)
                     if (( pnpm_stale_total > 0 )); then
                         catbytes_set "pnpm-stale" "$pnpm_stale_total"
                         print_found "pnpm stale store versions: $(bytes_to_human "$pnpm_stale_total")  ${C_DIM}(pnpm store prune never touches these)${C_RESET}"
@@ -1474,7 +1502,7 @@ analyze_dev_environment() {
 }
 
 # ---------------------------------------------------------------------------
-# device_support_newest_version <platform-dir> — prints the version directory
+# device_support_newest_version <dir>... — sets REPLY to the newest version directory
 # with the highest version number ("17.4 (21E213)" > "17.0.1 (21A340)"); equal
 # or unparseable versions are decided by modification time. Fails when the
 # platform has no version directory.
@@ -1494,8 +1522,8 @@ _ds_version_cmp() {  # _ds_version_cmp <a> <b> -> 0 when a > b
 }
 
 device_support_newest_version() {
-    local base="$1" dir name ver best="" best_ver="" best_m=0 m rc
-    while IFS= read -r -d '' dir; do
+    local dir name ver best="" best_ver="" best_m=0 m rc
+    for dir in "$@"; do
         name="${dir##*/}"
         ver="${name%% *}"
         case "$ver" in [0-9]*) ;; *) ver="" ;; esac
@@ -1510,9 +1538,8 @@ device_support_newest_version() {
         if (( rc == 0 )) || { (( rc == 2 )) && (( m > best_m )); }; then
             best="$dir"; best_ver="$ver"; best_m="$m"
         fi
-    done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$base" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
-    [[ -n "$best" ]] || return 1
-    printf '%s\n' "$best"
+    done
+    REPLY="$best"
 }
 
 # ---------------------------------------------------------------------------
@@ -1524,7 +1551,8 @@ analyze_ios_device_support() {
 
     local dev_base="$HOME/Library/Developer/Xcode"
     local total=0
-    local count=0
+    local count=0 complete version_dir ds_newest
+    local -a versions=()
 
     # Scan all *DeviceSupport directories
     local ds_types=("iOS DeviceSupport" "watchOS DeviceSupport" "tvOS DeviceSupport" "macOS DeviceSupport")
@@ -1534,9 +1562,19 @@ analyze_ios_device_support() {
 
         # Each subdirectory is a different OS version. V4 §13.3: the newest
         # version of each platform is never a candidate, whatever its age.
-        local ds_newest=""
-        ds_newest="$(device_support_newest_version "$ds_base")" || ds_newest=""
+        complete=0
+        versions=()
         while IFS= read -r -d '' version_dir; do
+            if [[ -z "$version_dir" ]]; then
+                complete=1   # Marker emitted only after a successful walk.
+                break
+            fi
+            versions+=("$version_dir")
+        done < <(_scan_find "$ds_base" -mindepth 1 -maxdepth 1 -type d -print0 && printf '\0')
+        (( complete == 1 && ${#versions[@]} > 0 )) || continue
+        device_support_newest_version "${versions[@]}"
+        ds_newest="$REPLY"
+        for version_dir in "${versions[@]}"; do
             is_protected_path "$version_dir" && continue
             [[ -n "$ds_newest" && "$version_dir" == "$ds_newest" ]] && continue
             if ! file_older_than_days "$version_dir" "$DEVICE_SUPPORT_MIN_AGE_DAYS"; then
@@ -1554,7 +1592,7 @@ analyze_ios_device_support() {
             local ver_name
             ver_name=$(basename "$version_dir")
             printf "  ${C_YELLOW}->${C_RESET}  %-45s  %s\n" "${ds_type} / ${ver_name}" "$(bytes_to_human "$b")"
-        done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$ds_base" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+        done
     done
 
     catbytes_set "device-support" "$total"
@@ -1659,12 +1697,12 @@ analyze_ios_backups() {
         fi
 
         print_found "  ${device_name}  $(bytes_to_human "$bytes")  (last: ${last_backup})"
-    done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$backup_base" -maxdepth 1 -mindepth 1 -type d -print0 2>/dev/null)
+    done < <(_scan_find "$backup_base" -maxdepth 1 -mindepth 1 -type d -print0)
 
     catbytes_set "ios-backups" "$total"
 
     if (( count == 0 )); then
-        print_ok "$(t "ios_backups_ok")"
+        analysis_path_partial "$backup_base" || print_ok "$(t "ios_backups_ok")"
     else
         print_found "$(t "ios_backups_found_total"): $(bytes_to_human "$total") in ${count} backups"
         print_warn  "$(t "ios_backups_warn")"
@@ -1693,15 +1731,15 @@ analyze_large_dmg_pkg() {
         total=$(( total + b ))
         count=$(( count + 1 ))
         size_list+="${b} ${f}"$'\n'
-    done < <(optional_command_with_timeout "$SCAN_FIND_TIMEOUT" find "$HOME/Downloads" -maxdepth 2 -type f \
+    done < <(_scan_find "$HOME/Downloads" -maxdepth 2 -type f \
         \( -iname "*.dmg" -o -iname "*.pkg" -o -iname "*.iso" -o -iname "*.mpkg" \) \
         -mtime "+${DMG_MAX_AGE_DAYS}" \
-        -print0 2>/dev/null)
+        -print0)
 
     catbytes_set "installers" "$total"
 
     if (( count == 0 )); then
-        print_ok "$(t "downloads_ok")"
+        analysis_path_partial "$HOME/Downloads" || print_ok "$(t "downloads_ok")"
     else
         print_found "Old installers: $(bytes_to_human "$total") (${count} files)"
         local top5=""
@@ -1764,13 +1802,17 @@ run_full_analysis() {
             _run_analyzer_scan_events "${fns[$i]}" "$cat"
         done
     done
+    if [[ "${ANALYSIS_PARTIAL:-0}" == 1 || -s "$(analysis_unreadable_file)" ]]; then
+        mc_warning scan_partial "Some locations could not be fully scanned. The reported sizes are lower bounds."
+    fi
 }
 
 # _run_analyzer_scan_events <fn> <section> — one analyzer wrapped in the
 # scan-phase events of every registry id it measures (V4 §3: group_start,
 # group_sized, group_end, phase scan). No-ops without the event channel.
 _run_analyzer_scan_events() {
-    local fn="$1" sec="$2" id ids="" t0 partial=0 unit bytes
+    local fn="$1" sec="$2" id ids="" t0 partial=0 unit bytes before_bytes
+    local before_partial="${ANALYSIS_PARTIAL:-0}"
     while IFS= read -r id; do
         [[ -n "$id" ]] || continue
         reg_get "$id" section || continue
@@ -1780,11 +1822,14 @@ _run_analyzer_scan_events() {
     t0=$SECONDS
     for id in $ids; do mc_group_start "$id" scan; unset "_SCANSECS_${id//-/_}"; done
     _SCAN_MARK_IDS=""
-    ANALYSIS_PARTIAL="${ANALYSIS_PARTIAL:-0}"
-    local before_partial="$ANALYSIS_PARTIAL"
+    ANALYSIS_PARTIAL=0
+    before_bytes="$(_scan_unreadable_size)"
     _run_analyzer "$fn"
     scan_mark ""
-    [[ "$ANALYSIS_PARTIAL" != "$before_partial" ]] && partial=1
+    if [[ "$ANALYSIS_PARTIAL" == 1 || "$before_bytes" != "$(_scan_unreadable_size)" ]]; then
+        partial=1
+    fi
+    (( before_partial == 0 && partial == 0 )) || ANALYSIS_PARTIAL=1
     local secs
     for id in $ids; do
         reg_get "$id" unit; unit="$REPLY"

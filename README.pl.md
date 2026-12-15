@@ -6,7 +6,7 @@
 
 # macOS Cleanup
 
-**Wersja 4.0.5** · Mac z procesorem Apple Silicon · macOS 11 lub nowszy · [Strona](https://macos-cleanup.64bit.site/pl/) · [Wsparcie](https://macos-cleanup.64bit.site/support) · [Licencja MIT](LICENSE) · [Zmiany](CHANGELOG.md)
+**Wersja 4.0.6** · Mac z procesorem Apple Silicon · macOS 11 lub nowszy · [Strona](https://macos-cleanup.64bit.site/pl/) · [Wsparcie](https://macos-cleanup.64bit.site/support) · [Licencja MIT](LICENSE) · [Zmiany](CHANGELOG.md)
 
 Lokalne narzędzie do ostrożnego odzyskiwania miejsca na dysku w macOS. Najpierw mierzy, potem pokazuje plan i działa tylko na tym, co zatwierdzisz. Większość usunięć trafia do folderu kwarantanny, z którego da się je przywrócić. Ma interfejs w terminalu oraz zwykły tryb wiersza poleceń i nigdy nie używa `sudo`.
 
@@ -71,13 +71,13 @@ Kwarantanna to cofnięcie, nie kopia zapasowa. Przed pierwszym prawdziwym czyszc
 /bin/bash -c "$(curl -fsSL https://github.com/KasprowiczM/macOS_cleanup/releases/latest/download/install.sh)"
 ```
 
-Instalator pobiera paczkę wydania i plik `SHA256SUMS`, sprawdza sumę kontrolną, umieszcza program w `~/.local/share/macos-cleanup` i tworzy dowiązanie `~/.local/bin/macos-cleanup`. Nie wymaga `git`, nigdy nie używa `sudo`, nie zmienia Twoich ustawień, stanu ani kwarantanny, nie włącza uruchamiania automatycznego i nigdy nie rozpoczyna czyszczenia. Aby zainstalować konkretne wydanie: `install.sh --version 4.0.5`.
+Instalator pobiera paczkę wydania i plik `SHA256SUMS`, sprawdza sumę kontrolną, umieszcza program w `~/.local/share/macos-cleanup` i tworzy dowiązanie `~/.local/bin/macos-cleanup`. Nie wymaga `git`, nigdy nie używa `sudo`, nie zmienia Twoich ustawień, stanu ani kwarantanny, nie włącza uruchamiania automatycznego i nigdy nie rozpoczyna czyszczenia. Aby zainstalować konkretne wydanie: `install.sh --version 4.0.6`.
 
 Jeśli wolisz sam sprawdzić pobrany plik:
 
 ```bash
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/macos-cleanup-4.0.5.tar.gz
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/SHA256SUMS
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/macos-cleanup-4.0.6.tar.gz
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/SHA256SUMS
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
@@ -101,7 +101,7 @@ Zwykły tekst zamiast interfejsu:
 macos-cleanup scan
 ```
 
-Zanim zrobisz cokolwiek naprawdę, uruchom `macos-cleanup doctor`, aby zobaczyć ścieżki, wolne miejsce, stan pełnego dostępu do dysku i lokalne migawki.
+Przed czyszczeniem uruchom `macos-cleanup doctor`, aby zobaczyć ścieżki, wolne miejsce, wskazówki o dostępie i migawki.
 
 ## Interfejs w terminalu
 
@@ -114,7 +114,7 @@ Siedem kart, wybieranych klawiszami `1`–`7`:
 | 3 | Kwarantanna | Przywracanie przebiegu, trwałe usuwanie przebiegu (wpisujesz końcówkę jego identyfikatora), trwałe usuwanie przeterminowanych |
 | 4 | Historia | Poprzednie przebiegi i ich raporty. Zastosowanie świeżego planu |
 | 5 | Ustawienia | Język i wygląd, limity bezpieczeństwa, reguły, przechowywanie, harmonogram, ścieżki, eksport i import |
-| 6 | Diagnostyka | Kontrole stanu, pełny dostęp do dysku, podgląd migracji układu plików |
+| 6 | Diagnostyka | Kontrole stanu, dostęp do folderów, podgląd migracji |
 | 7 | Pomoc | Klawisze, poziomy, ścieżki, wersja |
 
 Główne klawisze: strzałki przesuwają, `Enter` otwiera lub potwierdza, `Tab` zmienia panel, `Esc` cofa (lub pyta, czy przerwać działające zadanie), `1`–`7` przeskakują do karty, `?` otwiera pomoc, `L` pokazuje log, `q` kończy. `/` wyszukuje, a `s` sortuje na listach, które to oferują. Dolny wiersz zawsze pokazuje klawisze, które działają w danej chwili. Szczegóły: [USER_GUIDE.md](docs/user/USER_GUIDE.md).
@@ -179,7 +179,7 @@ Skanowanie, czyszczenie i przywracanie działają offline; sieć służy tylko d
 
 - Kwarantanna nie zwalnia miejsca, dopóki nie usuniesz jej na stałe, a lokalne migawki mogą jeszcze potem trzymać usunięte bloki. Miejsce wraca, gdy macOS je odzyska.
 - Rozmiary to oszacowania górne. Klony APFS i współdzielone bloki nie są wykrywane.
-- Bez pełnego dostępu do dysku niektórych folderów nie da się odczytać. Skan jest wtedy oznaczony jako częściowy, a te rozmiary to dolne granice.
+- Nieczytelne foldery, błędy przechodzenia lub przekroczenia czasu pomiaru oznaczają skan częściowy; rozmiary są dolnymi granicami. Nadaj tylko potrzebny dostęp w Ustawieniach systemowych > Prywatność i ochrona.
 - Czyszczenia natywnymi narzędziami i trybu trwałego nie da się cofnąć.
 - Kategorie „tylko raport” nigdy nie są usuwane. Wyczyść je ich własnymi narzędziami.
 - Wydania są weryfikowane sumą kontrolną, nie podpisem kryptograficznym.

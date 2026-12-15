@@ -228,7 +228,9 @@ i18n_get_es() {
         cli_v4_schedule_needs_yes) echo "No instalado: confirma con --yes (no hay terminal para preguntar)." ;;
         cli_v4_schedule_verb) echo "--schedule necesita install, remove o status (recibido '$2')" ;;
         cli_v4_help_title) echo "Comandos independientes (solo lectura salvo indicación)" ;;
-        cli_v4_help_doctor) echo "Diagnóstico: rutas, entorno, disco, Acceso total al disco" ;;
+        cli_expired_purge_failed) echo "No se pudo purgar la cuarentena caducada; pueden quedar ejecuciones." ;;
+        cli_quarantine_inspect_failed) echo "No se pudo inspeccionar el directorio de cuarentena" ;;
+        cli_v4_help_doctor) echo "Diagnóstico: rutas, entorno, disco, acceso a carpetas" ;;
         cli_v4_help_history) echo "Ejecuciones pasadas, la más reciente primero" ;;
         cli_v4_help_categories) echo "Categorías con sus modos" ;;
         cli_v4_help_quarantine) echo "(con --json) lista de cuarentena en JSON" ;;

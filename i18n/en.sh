@@ -228,7 +228,9 @@ i18n_get_en() {
         cli_v4_schedule_needs_yes) echo "Not installed: confirm with --yes (no terminal to ask on)." ;;
         cli_v4_schedule_verb) echo "--schedule needs install, remove or status (got '$2')" ;;
         cli_v4_help_title) echo "Standalone commands (read-only unless noted)" ;;
-        cli_v4_help_doctor) echo "Diagnostics: paths, runtime, disk, Full Disk Access" ;;
+        cli_expired_purge_failed) echo "Could not purge expired quarantine; some runs may remain." ;;
+        cli_quarantine_inspect_failed) echo "Could not inspect quarantine directory" ;;
+        cli_v4_help_doctor) echo "Diagnostics: paths, runtime, disk, folder access" ;;
         cli_v4_help_history) echo "Past runs, newest first" ;;
         cli_v4_help_categories) echo "Categories with their modes" ;;
         cli_v4_help_quarantine) echo "(with --json) quarantine listing as JSON" ;;

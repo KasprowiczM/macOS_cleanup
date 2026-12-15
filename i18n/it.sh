@@ -228,7 +228,9 @@ i18n_get_it() {
         cli_v4_schedule_needs_yes) echo "Non installato: conferma con --yes (nessun terminale per chiedere)." ;;
         cli_v4_schedule_verb) echo "--schedule richiede install, remove o status (ricevuto '$2')" ;;
         cli_v4_help_title) echo "Comandi autonomi (sola lettura salvo diversa indicazione)" ;;
-        cli_v4_help_doctor) echo "Diagnostica: percorsi, ambiente, disco, Accesso completo al disco" ;;
+        cli_expired_purge_failed) echo "Impossibile eliminare la quarantena scaduta; alcune sessioni potrebbero rimanere." ;;
+        cli_quarantine_inspect_failed) echo "Impossibile verificare la cartella di quarantena" ;;
+        cli_v4_help_doctor) echo "Diagnostica: percorsi, ambiente, disco, accesso alle cartelle" ;;
         cli_v4_help_history) echo "Esecuzioni passate, la più recente per prima" ;;
         cli_v4_help_categories) echo "Categorie con le loro modalità" ;;
         cli_v4_help_quarantine) echo "(con --json) elenco della quarantena in JSON" ;;

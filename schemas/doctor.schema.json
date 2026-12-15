@@ -39,7 +39,7 @@
     },
     "fda": {
       "type": "object",
-      "description": "Full Disk Access cannot be queried; it is inferred from directory listings (names only) of protected folders. status uses the contract's granted/denied/unknown, verdict is the finer likely_* form.",
+      "description": "Directory listings (names only) provide limited evidence of folder access, not a system-wide permission check. Mixed strong readable and denied probes yield unknown. status uses the contract's granted/denied/unknown, verdict is the finer likely_* form.",
       "required": ["status", "verdict", "guidance_key", "guidance", "probes"],
       "properties": {
         "status": {"enum": ["granted", "denied", "unknown"]},

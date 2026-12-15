@@ -6,7 +6,7 @@
 
 # macOS Cleanup
 
-**Version 4.0.5** · Mac Apple Silicon · macOS 11 ou ultérieur · [Site web](https://macos-cleanup.64bit.site/) · [Assistance](https://macos-cleanup.64bit.site/support) · [Licence MIT](LICENSE) · [Modifications](CHANGELOG.md)
+**Version 4.0.6** · Mac Apple Silicon · macOS 11 ou ultérieur · [Site web](https://macos-cleanup.64bit.site/) · [Assistance](https://macos-cleanup.64bit.site/support) · [Licence MIT](LICENSE) · [Modifications](CHANGELOG.md)
 
 Un outil local pour nettoyer le disque avec soin sous macOS. Il mesure d'abord, vous montre un plan et n'agit que sur ce que vous approuvez. La plupart des suppressions vont dans un dossier de quarantaine d'où vous pouvez les restaurer. Il dispose d'une interface terminal et d'un mode ligne de commande simple, et n'utilise jamais `sudo`.
 
@@ -71,13 +71,13 @@ La quarantaine est une annulation, pas une sauvegarde. Faites une sauvegarde à 
 /bin/bash -c "$(curl -fsSL https://github.com/KasprowiczM/macOS_cleanup/releases/latest/download/install.sh)"
 ```
 
-Le programme d'installation télécharge le paquet de la version et son fichier `SHA256SUMS`, vérifie la somme de contrôle, place le programme dans `~/.local/share/macos-cleanup` et crée le lien `~/.local/bin/macos-cleanup`. Il n'a pas besoin de `git`, n'utilise jamais `sudo`, ne modifie jamais vos réglages, votre état ni votre quarantaine, n'installe jamais l'exécution automatique et ne lance jamais de nettoyage. Pour installer une version précise : `install.sh --version 4.0.5`.
+Le programme d'installation télécharge le paquet de la version et son fichier `SHA256SUMS`, vérifie la somme de contrôle, place le programme dans `~/.local/share/macos-cleanup` et crée le lien `~/.local/bin/macos-cleanup`. Il n'a pas besoin de `git`, n'utilise jamais `sudo`, ne modifie jamais vos réglages, votre état ni votre quarantaine, n'installe jamais l'exécution automatique et ne lance jamais de nettoyage. Pour installer une version précise : `install.sh --version 4.0.6`.
 
 Pour vérifier d'abord le téléchargement vous-même :
 
 ```bash
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/macos-cleanup-4.0.5.tar.gz
-curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.5/SHA256SUMS
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/macos-cleanup-4.0.6.tar.gz
+curl -fsSLO https://github.com/KasprowiczM/macOS_cleanup/releases/download/v4.0.6/SHA256SUMS
 shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
@@ -101,7 +101,7 @@ En texte simple, à la place :
 macos-cleanup scan
 ```
 
-Avant toute action réelle, exécutez `macos-cleanup doctor` pour voir vos chemins, l'espace libre, l'état de l'Accès complet au disque et les instantanés locaux.
+Avant le nettoyage, lancez `macos-cleanup doctor` pour voir les chemins, l’espace libre, les indices d’accès et les instantanés.
 
 ## L'interface terminal
 
@@ -114,7 +114,7 @@ Sept onglets, accessibles avec `1` à `7` :
 | 3 | Quarantaine | Restaurer une exécution, purger une exécution (vous saisissez la fin de son identifiant), purger les exécutions expirées |
 | 4 | Historique | Exécutions passées et leurs rapports. Appliquer un plan récent |
 | 5 | Réglages | Langue et apparence, limites de sécurité, règles, conservation, planification, chemins, export et import |
-| 6 | Diagnostic | Contrôles d'état, Accès complet au disque, aperçu de la migration de l'arborescence |
+| 6 | Diagnostic | Contrôles, accès aux dossiers, aperçu de migration |
 | 7 | Aide | Touches, niveaux, chemins, version |
 
 Touches principales : les flèches déplacent, `Entrée` (`Enter`) ouvre ou confirme, `Tab` change de panneau, `Échap` (`Esc`) revient en arrière (ou demande s'il faut arrêter une tâche en cours), `1` à `7` sautent vers un onglet, `?` ouvre l'aide, `L` affiche le journal, `q` quitte. `/` recherche et `s` trie dans les listes qui le proposent. La ligne du bas affiche toujours les touches qui fonctionnent à cet instant. Détails complets : [USER_GUIDE.md](docs/user/USER_GUIDE.md) (en anglais).
@@ -179,7 +179,7 @@ L'analyse, le nettoyage et la restauration fonctionnent hors ligne ; le réseau 
 
 - La quarantaine ne libère aucun espace tant que vous ne la purgez pas, et les instantanés locaux peuvent ensuite retenir des blocs supprimés. L'espace revient quand macOS le récupère.
 - Les tailles sont des estimations par excès. Les clones APFS et les blocs partagés ne sont pas détectés.
-- Sans l'Accès complet au disque, certains dossiers ne peuvent pas être lus. L'analyse est alors marquée partielle et ces tailles sont des bornes inférieures.
+- Les dossiers illisibles, erreurs de parcours ou délais dépassés rendent l’analyse partielle ; les tailles sont des bornes inférieures. Accordez seulement les accès nécessaires dans Réglages Système > Confidentialité et sécurité.
 - Les nettoyages par outil natif et le mode définitif ne peuvent pas être annulés.
 - Les catégories « rapport seul » ne sont jamais supprimées. Nettoyez-les avec leurs propres outils.
 - Les versions sont vérifiées par somme de contrôle, pas par signature cryptographique.

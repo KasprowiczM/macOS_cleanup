@@ -5,7 +5,7 @@
 # No git, no sudo, no prompts. Works as a pipe and as a local file:
 #
 #   curl -fsSL https://github.com/KasprowiczM/macOS_cleanup/releases/latest/download/install.sh | bash
-#   curl -fsSL <that URL> | bash -s -- --version 4.0.5 --configure-shell
+#   curl -fsSL <that URL> | bash -s -- --version 4.0.6 --configure-shell
 #   bash install.sh --dry-run
 #
 # Prerequisites: macOS 11 or later and Python 3.9 or later (the terminal UI
@@ -236,7 +236,9 @@ main() {
     local ALIAS_NAME="mac-cleanup" ALIAS="$LAUNCH_DIR/mac-cleanup"
 
     # A folder that exists must be ours or empty; never move foreign data aside.
-    is_toolkit_dir() { [ -f "$1/cleanup_all.sh" ] && [ -f "$1/VERSION" ]; }
+    is_toolkit_dir() {
+        [ -d "$1" ] && [ ! -L "$1" ] && [ ! -e "$1/.git" ] && [ -f "$1/cleanup_all.sh" ] && [ -f "$1/VERSION" ]
+    }
     if [ -e "$DIR" ] || [ -L "$DIR" ]; then
         if [ -e "$DIR/.git" ]; then
             if [ "$MODE" = install ]; then
@@ -246,7 +248,7 @@ main() {
             die "${DIR} is a git checkout (developer mode); the self-update never replaces a working copy." \
                 "Update it with git: git -C \"${DIR}\" pull" 2
         fi
-        if [ ! -d "$DIR" ]; then
+        if [ ! -d "$DIR" ] || [ -L "$DIR" ]; then
             die "${DIR} exists and is not a folder." "Remove it or pick another place with --dir."
         fi
         if ! is_toolkit_dir "$DIR" && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
@@ -258,7 +260,8 @@ main() {
         installed="$(tr -d '[:space:]' < "$DIR/VERSION" 2>/dev/null || true)"
     fi
 
-    if [ "$MODE" != install ] && { [ -z "$installed" ] || [ ! -f "$DIR/.install-info" ]; }; then
+    if [ "$MODE" != install ] && { [ -z "$installed" ] || [ ! -f "$DIR/.install-info" ]; } \
+        && ! { [ "$MODE" != check ] && [ "$DRY_RUN" = 0 ] && [ ! -e "$DIR" ] && is_toolkit_dir "$OLD" && [ -f "$OLD/.install-info" ]; }; then
         die "${DIR} is not an installed copy of macos-cleanup (there is no .install-info), so there is nothing to ${MODE}." \
             "Install it first: curl -fsSL https://github.com/${GITHUB_REPO}/releases/latest/download/install.sh | bash" 2
     fi
@@ -505,53 +508,105 @@ main() {
     fi
 
     # ---- recovery from an interrupted earlier run, and cleanup on exit ----
-    local SWAP_ACTIVE=0 STAGE="" d t c
+    local SWAP_ACTIVE=0 STAGE=""
+    path_exists() { [ -e "$1" ] || [ -L "$1" ]; }
+    move_program() {
+        # BSD mv can put a directory inside an existing directory. Check the
+        # destination before the rename and verify the resulting placement.
+        ! path_exists "$2" && mv -n "$1" "$2" 2>/dev/null \
+            && ! path_exists "$1" && is_toolkit_dir "$2"
+    }
+    retain_previous() {
+        local from="$1" saved="$2"
+        is_toolkit_dir "$from" || return 1
+        if path_exists "$PREV"; then
+            is_toolkit_dir "$PREV" && [ -n "$saved" ] && move_program "$PREV" "$saved" || return 1
+        fi
+        if move_program "$from" "$PREV"; then
+            return 0
+        fi
+        if [ -n "$saved" ] && is_toolkit_dir "$saved"; then
+            move_program "$saved" "$PREV" || row_warn "The earlier rollback copy is still in ${saved}."
+        fi
+        return 1
+    }
     recover_interrupted() {
+        local d c from
+        if path_exists "$OLD"; then
+            is_toolkit_dir "$OLD" || return 1
+            if ! path_exists "$DIR"; then
+                move_program "$OLD" "$DIR" || return 1
+                row_warn "An earlier update was interrupted; the previous version was put back."
+            fi
+        fi
         for d in "${DIR}".tmp.*; do
-            [ -e "$d" ] || continue
+            [ -d "$d" ] && [ ! -L "$d" ] || continue
             # An atomic swap that finished leaves the OLD version inside the staging
             # folder, and the live .install-info names that folder (swap_id). Keep
             # the old version as <dir>.previous instead of throwing it away.
-            if [ -f "$DIR/.install-info" ] && grep -qx "swap_id=${d##*/}" "$DIR/.install-info" 2>/dev/null; then
-                t=""
-                for c in "$d/x" "$d/x"/*; do
-                    if [ -d "$c" ] && is_toolkit_dir "$c"; then t="$c"; break; fi
-                done
-                if [ -n "$t" ]; then
-                    rm -rf "$PREV"
-                    mv "$t" "$PREV" 2>/dev/null || true
+            if [ -f "$DIR/.install-info" ] && grep -Fxq "swap_id=${d##*/}" "$DIR/.install-info" 2>/dev/null; then
+                from=""
+                if path_exists "$OLD"; then
+                    from="$OLD"
+                elif [ -d "$d/x" ] && [ ! -L "$d/x" ]; then
+                    for c in "$d/x" "$d/x"/*; do
+                        if is_toolkit_dir "$c"; then from="$c"; break; fi
+                    done
                 fi
+                if [ -n "$from" ]; then
+                    retain_previous "$from" "$d/prior-previous" || return 1
+                elif path_exists "$d/prior-previous"; then
+                    is_toolkit_dir "$d/prior-previous" && is_toolkit_dir "$PREV" || return 1
+                fi
+            elif [ ! -O "$d" ] || [ ! -f "$d/.macos-cleanup-stage" ] || [ -L "$d/.macos-cleanup-stage" ] \
+                || ! grep -Fxq 'macos-cleanup installer staging' "$d/.macos-cleanup-stage"; then
+                continue
+            elif path_exists "$d/prior-previous"; then
+                # This folder cannot be tied to the live version. Keep its copy.
+                return 1
             fi
-            rm -rf "$d"
+            rm -rf "$d" || return 1
         done
-        if [ -d "$OLD" ]; then
-            if [ ! -e "$DIR" ]; then
-                if mv "$OLD" "$DIR" 2>/dev/null; then
-                    row_warn "An earlier update was interrupted; the previous version was put back."
-                fi
-            else
-                rm -rf "$PREV"
-                mv "$OLD" "$PREV" 2>/dev/null || true
-            fi
+        if path_exists "$OLD"; then
+            # A fallback rollback leaves the previously live version here.
+            # Without matching update staging, an occupied .previous is ambiguous.
+            retain_previous "$OLD" "" || return 1
         fi
         return 0
     }
     cleanup() {
         if [ "$SWAP_ACTIVE" = 1 ]; then
             SWAP_ACTIVE=0
-            recover_interrupted
+            recover_interrupted || return 0
         fi
         [ -z "$STAGE" ] || rm -rf "$STAGE"
+    }
+    restore_live_or_fail() {
+        local message="$1"
+        SWAP_ACTIVE=0
+        if move_program "$OLD" "$DIR"; then
+            die "${message} The current version was put back." \
+                "Check the folder's permissions and run the installer again."
+        fi
+        die "${message} The current version is still in ${OLD}." \
+            "Leave that folder in place and run the installer again after checking its permissions."
     }
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
 
-    mkdir -p "$(dirname "$DIR")" 2>/dev/null \
+    local install_parent="${DIR%/*}"
+    mkdir -p "$install_parent" 2>/dev/null \
         || die "Cannot create the folder for ${DIR}." "Check that you can write there, or pick another place with --dir."
-    [ -w "$(dirname "$DIR")" ] \
-        || die "Cannot write to $(dirname "$DIR")." "Check its permissions, or pick another place with --dir."
-    recover_interrupted
+    [ -w "$install_parent" ] \
+        || die "Cannot write to ${install_parent}." "Check its permissions, or pick another place with --dir."
+    # Keep one lock across recovery and all renames. The shell holds the open
+    # directory descriptor, so the kernel releases it even after SIGKILL.
+    exec 9< "$install_parent" || die "Cannot open ${install_parent}." "Check the folder's permissions."
+    "$py" -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null \
+        || die "Cannot lock ${install_parent} for an install or recovery." "Wait for another installer to finish or check the folder's permissions."
+    recover_interrupted || die "Could not finish an interrupted swap for ${DIR}. Existing copies were kept." \
+        "Check access to ${PREV}, ${OLD}, and any ${DIR}.tmp.* folders, then run the installer again."
     installed=""
     if is_toolkit_dir "$DIR"; then
         installed="$(tr -d '[:space:]' < "$DIR/VERSION" 2>/dev/null || true)"
@@ -611,18 +666,17 @@ sys.exit(0 if fn(os.fsencode(sys.argv[2]), os.fsencode(sys.argv[3]), 2) == 0 els
             SWAP_ACTIVE=0
             row_note "Swapped in atomically: ${DIR} was never missing."
         else
-            if ! mv "$DIR" "$OLD" 2>/dev/null; then
+            if ! move_program "$DIR" "$OLD"; then
                 SWAP_ACTIVE=0
                 die "Could not move the current version aside." \
                     "Close anything using ${DIR} and run it again; nothing was changed."
             fi
-            if ! mv "$PREV" "$DIR" 2>/dev/null; then
-                mv "$OLD" "$DIR" 2>/dev/null
+            move_program "$PREV" "$DIR" || restore_live_or_fail "Could not move the previous version into place."
+            if ! retain_previous "$OLD" ""; then
                 SWAP_ACTIVE=0
-                die "Could not move the previous version into place; the current version was put back." \
-                    "Free some disk space and run it again."
+                die "The previous version is running from ${DIR}, but the version you left is still in ${OLD}." \
+                    "Run the installer again after checking the permissions on ${PREV} to finish the swap."
             fi
-            mv "$OLD" "$PREV" 2>/dev/null || true
             SWAP_ACTIVE=0
         fi
         row_ok "Rolled back ${installed} to ${back_to} (the version you left is kept in ${PREV}, so you can roll forward again)"
@@ -650,6 +704,10 @@ sys.exit(0 if fn(os.fsencode(sys.argv[2]), os.fsencode(sys.argv[3]), 2) == 0 els
     if [ "$skip_download" = 0 ]; then
         # a running cleanup must not have its program folder swapped under it
         if [ -n "$installed" ]; then refuse_if_engine_busy; fi
+        if path_exists "$PREV" && ! is_toolkit_dir "$PREV"; then
+            die "${PREV} already holds files that are not macos-cleanup." \
+                "Keep that folder elsewhere if you want to update the installation."
+        fi
         if [ "$MODE" = update ]; then
             printf '  %s\n' "Releases are verified against a published SHA-256 checksum; they are not cryptographically signed."
         fi
@@ -657,6 +715,8 @@ sys.exit(0 if fn(os.fsencode(sys.argv[2]), os.fsencode(sys.argv[3]), 2) == 0 els
         STAGE="$(mktemp -d "${DIR}.tmp.XXXXXX" 2>/dev/null)" \
             || die "Cannot create a temporary folder next to ${DIR}." \
                    "Free some disk space or check the folder's permissions, then run again."
+        printf '%s\n' 'macos-cleanup installer staging' > "$STAGE/.macos-cleanup-stage" \
+            || die "Cannot record the installer workspace." "Free some disk space and run again."
         mkdir "$STAGE/dl" "$STAGE/x" \
             || die "Cannot create a temporary folder next to ${DIR}." \
                    "Free some disk space or check the folder's permissions, then run again."
@@ -761,47 +821,38 @@ except (tarfile.TarError, OSError, EOFError):
         row_ok "Unpacked ${TARNAME}"
 
         # ---- 8. swap: the program folder never goes missing; the old version is kept as <dir>.previous ----
-        if [ -d "$DIR" ] && [ -z "$(ls -A "$DIR" 2>/dev/null)" ]; then
-            rmdir "$DIR" 2>/dev/null || true
+        if [ -d "$DIR" ] && ! is_toolkit_dir "$DIR"; then
+            rmdir "$DIR" 2>/dev/null || die "Could not replace the nonempty or inaccessible folder ${DIR}." \
+                "Pick an empty folder with --dir."
         fi
         if [ -e "$DIR" ]; then
+            local previous_source exchange_ok=0
             SWAP_ACTIVE=1
             if exchange_dirs "$NEWROOT" "$DIR"; then
-                # DIR now holds the new version at once; NEWROOT's path holds the old one.
-                rm -rf "$PREV"
-                mv "$NEWROOT" "$PREV" 2>/dev/null || true
-                SWAP_ACTIVE=0
-                if [ -n "$installed" ]; then
-                    row_ok "Updated ${installed} to ${VERSION} (previous version kept in ${PREV})"
-                else
-                    row_ok "Installed ${VERSION} in ${DIR}"
-                fi
-                row_note "Swapped in atomically: ${DIR} was never missing."
+                previous_source="$NEWROOT"
+                exchange_ok=1
             else
                 # Fallback (no APFS exchange): two renames. A crash between them leaves
                 # <dir>.swap-old, which the next run puts back (recover_interrupted).
-                if ! mv "$DIR" "$OLD" 2>/dev/null; then
+                if ! move_program "$DIR" "$OLD"; then
                     SWAP_ACTIVE=0
                     die "Could not move the current version aside." \
                         "Close anything using ${DIR} and run the installer again; nothing was changed."
                 fi
-                if ! mv "$NEWROOT" "$DIR" 2>/dev/null; then
-                    mv "$OLD" "$DIR" 2>/dev/null
-                    SWAP_ACTIVE=0
-                    die "Could not move the new version into place; the old version was put back." \
-                        "Free some disk space and run the installer again."
-                fi
-                rm -rf "$PREV"
-                mv "$OLD" "$PREV" 2>/dev/null || true
-                SWAP_ACTIVE=0
-                if [ -n "$installed" ]; then
-                    row_ok "Updated ${installed} to ${VERSION} (previous version kept in ${PREV})"
-                else
-                    row_ok "Installed ${VERSION} in ${DIR}"
-                fi
+                move_program "$NEWROOT" "$DIR" || restore_live_or_fail "Could not move the new version into place."
+                previous_source="$OLD"
             fi
+            if ! retain_previous "$previous_source" "$STAGE/prior-previous"; then
+                SWAP_ACTIVE=0
+                STAGE=""   # Recovery still needs the old version or the staged rollback copy.
+                die "Version ${VERSION} is installed in ${DIR}, but its rollback copy could not be placed in ${PREV}." \
+                    "The displaced version is still in ${previous_source}. Leave it there and run the installer again after checking the folder's permissions."
+            fi
+            SWAP_ACTIVE=0
+            row_ok "Updated ${installed} to ${VERSION} (previous version kept in ${PREV})"
+            [ "$exchange_ok" = 0 ] || row_note "Swapped in atomically: ${DIR} was never missing."
         else
-            mv "$NEWROOT" "$DIR" 2>/dev/null \
+            move_program "$NEWROOT" "$DIR" \
                 || die "Could not move the new version into place." \
                        "Check the folder's permissions and free disk space, then run again."
             row_ok "Installed ${VERSION} in ${DIR}"

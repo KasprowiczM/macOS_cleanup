@@ -1,6 +1,6 @@
 # User guide (English)
 
-**macOS Cleanup 4.0.5** · Apple Silicon Mac · macOS 11 or later
+**macOS Cleanup 4.0.6** · Apple Silicon Mac · macOS 11 or later
 
 ## What it does
 
@@ -144,7 +144,7 @@ Sections: look, safety, rules, performance, history, schedule, paths, system. `E
 
 | Key | Action |
 |-----|--------|
-| `F` | Open the Full Disk Access pane of System Settings |
+| `F` | Open System Settings |
 | `M` | Show the output of `macos-cleanup migrate --preview` |
 | `u` | Show the paths that could not be read |
 | `P` | Show the protected paths |
@@ -162,7 +162,7 @@ Keys, a short explanation of the tiers, your paths, the version and the license.
 
 **Clean** with neither (`macos-cleanup clean`) walks the sections one by one, explains each, and asks. Review-tier categories always ask.
 
-Before a mutating run the tool checks that no other mutating run is active (they exclude each other), warns when no recent backup is detected, and, with Full Disk Access missing, warns that the scan is partial.
+Before a mutating run the tool checks that no other mutating run is active (they exclude each other), warns when no recent backup is detected, and reports incomplete measurements as partial.
 
 ## Command line
 
@@ -229,7 +229,7 @@ These work on `bash cleanup_all.sh` and, where they make sense, are passed throu
 | `--schedule install\|remove\|status`, `--time HH:MM` | install, remove | Manage the automatic run |
 | `--cli` | n/a | Never open the interface |
 | `--tui` | yes | Require the interface. Fails with exit code 2 without a terminal |
-| `--version`, `--help` | yes | Version (`macos-cleanup 4.0.5`) and help |
+| `--version`, `--help` | yes | Version (`macos-cleanup 4.0.6`) and help |
 
 **`--permanent` deletes for good.** Nothing can be restored. It is never used by an automatic run, and it is a setting you must choose on purpose (`remove_mode`). Even then, a folder that cannot be read completely is not deleted in permanent mode.
 
@@ -339,13 +339,13 @@ An estimate for a scan that could not read everything is marked partial and is a
 
 A scan never waits for one stuck tool. Every external program it runs (size measurements, `find`, `df`, `diskutil`, `mdfind`, the package managers, `brew`, `docker`, `tmutil`, `xcrun`) has a time limit, and a lookup that times out counts as "not measured", never as 0 bytes. The seconds each category took are recorded in the run's `engine.log` (`scan time: <category> <seconds>s`) and in its events.
 
-## Full Disk Access
+## Folder access
 
-macOS hides some folders (Safari data, Mail, Messages and others) from programs that do not have Full Disk Access. The tool has no way to ask macOS whether it has access, so it checks a few protected locations by listing their names, never reading file contents: `~/Library/Mail`, `~/Library/Safari`, `~/Library/Application Support/com.apple.TCC` and, as a weaker hint, `~/Library/Containers` (only the list of names). The result is `granted`, `denied` or `unknown`. It never opens the private folders inside other apps' containers, because that makes macOS show a consent alert.
+Diagnostics lists a few protected locations by name only; it cannot establish system-wide access. Readable results are limited evidence, and mixed strong readable and denied probes yield `unknown`. A scan with unreadable folders, traversal errors or timed-out measurements is partial and affected sizes are lower bounds. The tool does not bypass restrictions.
 
-When access is missing, the tool warns once, marks the scan partial, and carries on. It never tries to get around the restriction. A folder it cannot fully read is never deleted in permanent mode.
+In Diagnostics, press `F` to open System Settings, then check Privacy & Security for your terminal and the affected folders. Grant only the access you need; macOS may offer per-folder or ask-every-time choices. See [Apple’s security content](https://support.apple.com/en-us/150143) and [macOS 27.3 release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes).
 
-To grant access: open System Settings, go to Privacy & Security, then Full Disk Access, and add your terminal app. In the interface, Diagnostics then `F` opens that pane. Restart the terminal afterwards. Full Disk Access is optional: the tool works without it, with less complete numbers.
+Restore preserves skipped empty directories and retains a quarantine run when it cannot inspect contents. DeviceSupport selection is skipped when incomplete enumeration prevents identifying the newest version.
 
 ## Automatic runs
 
@@ -374,7 +374,7 @@ It never runs a native tool (`npm`, `pnpm`, `pip`, `brew`, `docker`, `simctl`, `
 | Typing `macos-cleanup` or `mac-cleanup` starts a different program | Another program earlier on your `PATH` has that name (the installer names the file). Remove or rename it, or run `~/.local/bin/macos-cleanup` by its full path |
 | The interface does not open | It needs a terminal, `TERM` other than `dumb`, and Python 3.9 or later. `macos-cleanup scan` works without it. `--tui` exits with 2 when it cannot start |
 | "Another run is active" | Mutating runs exclude each other, including a 3.x run. Wait for it to finish. A lock left by a crashed run is recovered automatically |
-| The scan says "partial" | Some folders could not be read. See [Full Disk Access](#full-disk-access) |
+| The scan says "partial" | Some folders could not be read. See [Folder access](#folder-access) |
 | Measured is much lower than estimated | See [Honest space accounting](#honest-space-accounting). Check `macos-cleanup quarantine list` and `macos-cleanup doctor` for snapshots |
 | A category was skipped with a reason | The reason is in the report. `in_use` means the owner program was running; `too_recent` means the item changed within your minimum age; `needs_permanent` means it is outside your home folder; `protected_path` means it is on the protected list |
 | Plan refused | The plan is too old, from 3.x, edited, or from another Mac or user. Run `macos-cleanup plan` again |

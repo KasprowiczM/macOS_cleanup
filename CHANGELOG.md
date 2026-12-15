@@ -3,6 +3,16 @@
 All notable user-visible changes to **macOS Cleanup**. The current version is in [`VERSION`](VERSION).
 This file is the public summary, written for people who use the tool. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.6] — 2026-12-15
+
+### Fixed
+
+- Folder access diagnostics now report mixed readable and denied probes as unknown and describe successful probes as limited evidence. Diagnostics **F** opens System Settings and reports a warning if it cannot open. Check Privacy & Security and grant only the access you need. [Apple’s macOS 27.3 release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes) · [Apple’s security content](https://support.apple.com/en-us/150143)
+- A scan with unreadable folders, directory traversal errors or timed-out measurements is partial; reported sizes are lower bounds.
+- Restore preserves skipped empty directories and retains a quarantine run when it cannot inspect contents. DeviceSupport selection is skipped if incomplete enumeration prevents identifying the newest version.
+- Updates preserve both earlier versions if the rollback copy cannot be placed. The installer reports the failure and finishes recovery when you run it again after fixing the folder permissions.
+- An unattended run reports a failed quarantine purge in its exit status and run summary.
+
 ## [4.0.5] — 2026-11-19
 
 Engine behaviour did not change in this release: what a cleanup removes, and how, is the same as in 4.0.4.

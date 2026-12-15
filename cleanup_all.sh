@@ -303,6 +303,7 @@ build_active_categories() {
 _on_exit() {
     local exit_code=$?
     release_cleanup_lock
+    RUN_EXIT_CODE="$exit_code"
     # A failing apply, restore or purge exits before main prints its summary;
     # still write the report, the summary and the --json object.
     if (( exit_code != 0 )) && (( ${SUMMARY_PENDING:-0} == 1 )); then
@@ -897,11 +898,18 @@ run_auto_clean_phase() {
 
     executor_run "$provider"
 
+    local purge_rc=0
     if [[ "$provider" == "unattended" ]]; then
-        # V4 §2.2: an unattended run then purges expired quarantine.
-        purge_quarantine expired 1 "$RETENTION_DAYS" || true
+        # An empty quarantine is a successful no-op; actual failures must be visible.
+        purge_quarantine expired 1 "$RETENTION_DAYS" || purge_rc=$?
+        if (( purge_rc != 0 )); then
+            print_error "$(t cli_expired_purge_failed)"
+            UNATTENDED_PURGE_FAILED=1
+            SUMMARY_PENDING=1
+        fi
     fi
     generate_report "$MODE"
+    (( purge_rc == 0 )) || return 1
 }
 
 # validate_unattended_flags — V4 §2.2: --unattended implies --non-interactive
