@@ -1,6 +1,6 @@
 # Przewodnik użytkownika (polski)
 
-**macOS Cleanup 4.0.6** · Mac z Apple Silicon · macOS 11 lub nowszy
+**macOS Cleanup 4.0.7** · Mac z Apple Silicon · macOS 11 lub nowszy
 
 ## Co robi
 
@@ -184,7 +184,7 @@ Każde podpolecenie `macos-cleanup` odpowiada jednemu wywołaniu silnika. Możes
 | `macos-cleanup history [--json] [--limit N]` | Poprzednie przebiegi | tak |
 | `macos-cleanup doctor [--json]` | Kontrole stanu | tak |
 | `macos-cleanup schedule install\|remove\|status [--time HH:MM] [--weekday DZIEŃ] [--yes]` | Zarządzanie uruchamianiem automatycznym. `install` pokazuje, co zapisze, i pyta najpierw (`--yes` pomija pytanie). `status` tylko czyta | install i remove zmieniają plik LaunchAgent |
-| `macos-cleanup migrate --preview\|--apply\|--undo MANIFEST` | Skopiuj dane z 3.x do nowego układu. `--preview` tylko czyta | `--apply` i `--undo` kopiują pliki |
+| `macos-cleanup migrate --preview\|--apply\|--undo MANIFEST` | Opcjonalnie skopiuj dawne dane przebiegów do nowego układu. `--preview` tylko czyta | `--apply` i `--undo` kopiują pliki |
 | `macos-cleanup update-self [--check\|--rollback]` | Sprawdź nowsze wydanie, zainstaluj je albo wróć do poprzedniej wersji. Nigdy nie uruchamia się samo | `--check` tylko czyta |
 | `macos-cleanup uninstall [--dry-run] [--purge-data]` | Usuń narzędzie | `--dry-run` tylko czyta |
 | `macos-cleanup version`, `macos-cleanup help` | Wersja i pomoc | tak |
@@ -229,7 +229,7 @@ Działają w `bash cleanup_all.sh` i tam, gdzie mają sens, są przekazywane prz
 | `--schedule install\|remove\|status`, `--time HH:MM` | install, remove | Zarządzanie uruchamianiem automatycznym |
 | `--cli` | — | Nigdy nie otwieraj interfejsu |
 | `--tui` | tak | Wymagaj interfejsu. Bez terminala kończy się kodem 2 |
-| `--version`, `--help` | tak | Wersja (`macos-cleanup 4.0.6`) i pomoc |
+| `--version`, `--help` | tak | Wersja (`macos-cleanup 4.0.7`) i pomoc |
 
 **`--permanent` usuwa na zawsze.** Niczego nie da się przywrócić. Przebieg automatyczny nigdy go nie używa, a jest to ustawienie, które trzeba wybrać świadomie (`remove_mode`). Nawet wtedy folder, którego nie da się w pełni odczytać, nie jest usuwany w trybie trwałym.
 
@@ -266,7 +266,7 @@ Pierwszeństwo, od najsilniejszego: flaga wiersza poleceń, zmienna środowiskow
 | `MACOS_CLEANUP_LOG_MAX_AGE_DAYS` | 1–365 | 30 | Minimalny wiek starych logów |
 | `MACOS_CLEANUP_DMG_MAX_AGE_DAYS` | 1–365 | 30 | Minimalny wiek instalatorów w Pobranych |
 | `MACOS_CLEANUP_DEVICE_SUPPORT_MIN_AGE_DAYS` | 30–720 | 180 | Minimalny wiek folderów iOS Device Support |
-| `MACOS_CLEANUP_HOME_TOP_TIMEOUT` | 1–120 sekund | 20 | Limit czasu informacyjnej listy największych folderów domowych |
+| `MACOS_CLEANUP_HOME_TOP_TIMEOUT` | 1–120 sekund | 60 | Limit czasu informacyjnej listy największych folderów domowych |
 | `MACOS_CLEANUP_ARTIFACT_RETENTION_DAYS` | 0–365 | 30 | Jak długo `--prune-artifacts` zachowuje foldery przebiegów. 0 wyłącza czyszczenie |
 | `MACOS_CLEANUP_SCHEDULE_TIME` | `HH:MM` | `10:30` | Pora dnia przebiegu automatycznego |
 | `MACOS_CLEANUP_SCHEDULE_WEEKDAY` | `daily`, `mon`–`sun` | `sun` | Dzień przebiegu automatycznego |
@@ -346,6 +346,8 @@ Diagnostyka wypisuje nazwy kilku chronionych lokalizacji; nie ustala dostępu do
 W Diagnostyce naciśnij `F`, aby otworzyć Ustawienia systemowe, a następnie sprawdź Prywatność i ochronę dla terminala i folderów. Nadaj tylko potrzebny dostęp; macOS może oferować dostęp do wybranych folderów lub pytanie za każdym razem. Zobacz [informacje Apple o zabezpieczeniach](https://support.apple.com/en-us/150143) i [informacje o macOS 27.3](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes).
 
 Przywracanie zachowuje pominięte puste katalogi i pozostawia przebieg kwarantanny, gdy nie może sprawdzić zawartości. Wybór DeviceSupport jest pomijany, gdy niepełna lista uniemożliwia ustalenie najnowszej wersji.
+
+Dawne dane przebiegów mogą pozostać w pierwotnym folderze. Migracja jest opcjonalna. Podgląd pokazuje osobno wersję programu w folderze źródłowym i dane o wersji każdego przebiegu, a na życzenie kopiuje listy nieczytelnych ścieżek. Domyślne reguły są pomijane, a zmienione kopiowane jako nieaktywna propozycja do sprawdzenia. Zobacz [instrukcję migracji](MIGRATING_FROM_V3.md).
 
 ## Uruchamianie automatyczne
 

@@ -3,6 +3,16 @@
 All notable user-visible changes to **macOS Cleanup**. The current version is in [`VERSION`](VERSION).
 This file is the public summary, written for people who use the tool. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.0.7] — 2026-12-15
+
+### Changed
+
+- The largest-home-folders overview now allows 60 seconds by default (up to 120); an explicit setting is preserved. The analysis summary sorts measured sizes by their byte counts, and unreadable-location messages use the selected language and correct number forms.
+- System caches are report-only; permission restrictions can make measurements incomplete. The interface no longer recommends privileged cache commands.
+- ChatGPT and Vercel CLI owner detection recognizes current installations. Playwright, Codex and other known agent runtimes receive targeted cache protection; an npx cache is retained when it contains protected runtimes or cannot be inspected. Ordinary eligible npm `_cacache` data remains available for cleanup.
+- Optional historical migration recognizes run artifacts in current checkouts, uses per-run plan or log version evidence, copies unreadable-path lists, skips stock rules and keeps edited rules inactive for review. Existing historical data can remain where it is.
+- The interface displays and deduplicates unreadable paths from both current and legacy records.
+
 ## [4.0.6] — 2026-12-15
 
 ### Fixed

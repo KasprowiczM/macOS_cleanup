@@ -25,7 +25,7 @@ i18n_get_it() {
         dev_caches_desc) echo "Cache per npm, pip, cargo, Homebrew e simulatori iOS non disponibili." ;;
         xcode_support_desc) echo "Simboli di debug più vecchi di 180 giorni per dispositivi iOS collegati." ;;
         logs_desc) echo "File di log di sistema e delle applicazioni più vecchi di 30 giorni." ;;
-        system_caches_desc) echo "Cache di sistema in /Library/Caches (protetta da SIP)." ;;
+        system_caches_desc) echo "Cache di sistema in /Library/Caches (solo rapporto)." ;;
         docker_desc) echo "Pulizia di container, immagini e volumi non utilizzati (system prune)." ;;
 
         # Prompts & Interactive
@@ -166,8 +166,10 @@ i18n_get_it() {
         user_caches_ok) echo "Nessun elemento significativo nella cache utente." ;;
         user_caches_found) echo "Cache Utente" ;;
         user_caches_top10) echo "Top 10 più grandi:" ;;
-        system_caches_sip_warn) echo "Nota: /Library/Caches parzialmente protetta da SIP" ;;
-        system_caches_ok) echo "Nessun accesso alle cache di sistema." ;;
+        system_caches_sip_warn) echo "I permessi possono limitare l’accesso a /Library/Caches." ;;
+        system_caches_ok) echo "Nessun dato delle cache di sistema misurato." ;;
+        npx_cache_protected) echo "La cache npx viene conservata perché contiene ambienti protetti, è esclusa o non è stato possibile verificarla." ;;
+        system_caches_unreadable) echo "Alcune cache di sistema non sono state misurate; le dimensioni sono limiti inferiori." ;;
         logs_ok) echo "Nessun vecchio log" ;;
         logs_found) echo "Vecchi log" ;;
         logs_user) echo "Utente" ;;
@@ -303,6 +305,10 @@ i18n_get_it() {
         cli_interact_desc1) echo "La modalità interattiva consente decisioni per ciascuna categoria." ;;
         cli_interact_desc2) echo "Le conseguenze dettagliate sono mostrate prima di ogni eliminazione." ;;
         cli_list_quarantine) echo "Elenco delle voci in quarantena" ;;
+        scan_partial_warning) echo "Non è stato possibile analizzare completamente alcune posizioni. Le dimensioni indicate sono limiti inferiori." ;;
+        cli_unreadable_label) echo "Lettura incompleta" ;;
+        cli_unreadable_detail) echo "${2:-0} non leggibili completamente (privacy macOS o permessi); le dimensioni sono limiti inferiori" ;;
+        cli_location_count) if [ "${2:-0}" = 1 ]; then echo "${2:-0} posizione"; else echo "${2:-0} posizioni"; fi ;;
         cli_locations) echo "posizioni" ;;
         cli_macos_incompatible) echo "Versione macOS incompatibile (richiede min. 10.15)" ;;
         cli_no_manifest) echo "Nessun file manifest della quarantena" ;;
@@ -389,7 +395,7 @@ i18n_get_it() {
         trash_empty) echo "Il Cestino è vuoto." ;;
         app_specific_caches_title) echo "Cache specifiche delle applicazioni (Electron, Adobe, JetBrains...)" ;;
         app_specific_caches_none) echo "Nessuna cache di applicazioni nota trovata (Slack, VS Code, JetBrains, Adobe...)." ;;
-        app_specific_caches_found) echo "Cache delle applicazioni: $2 in $3 posizioni" ;;
+        app_specific_caches_found) echo "Cache delle applicazioni: ${2:-0} ($(i18n_get_it cli_location_count "${3:-0}"))" ;;
         logs_section_title) echo "Log di applicazioni e sistema (più vecchi di $2 giorni)" ;;
         tmp_section_title) echo "File temporanei (/tmp, /private/tmp)" ;;
         brew_stale_found) echo "Vecchie versioni di Homebrew (brew cleanup): $2" ;;
@@ -411,7 +417,7 @@ i18n_get_it() {
         cat_diagnostic_reports) echo "Report di crash e diagnostici" ;;
         explain_diagnostic_reports) echo "Report che macOS e le app scrivono dopo un crash o un blocco. Vengono rimossi solo dopo la tua conferma, perché perdi indizi utili alla diagnosi. Gli elementi rimossi vanno in quarantena e si possono ripristinare." ;;
         cat_system_caches) echo "Cache di sistema" ;;
-        explain_system_caches) echo "Cache in /Library/Caches, condivise da tutti gli utenti e protette dal sistema. Lo strumento ne riporta solo la dimensione e non le elimina mai, perché rimuoverle richiede una decisione manuale." ;;
+        explain_system_caches) echo "Cache condivise in /Library/Caches. Lo strumento ne riporta la dimensione senza eliminarle; i permessi possono limitare la misurazione." ;;
         cat_tmp) echo "File temporanei" ;;
         explain_tmp) echo "File in /tmp e /private/tmp. macOS li svuota da solo al riavvio. Vengono rimossi solo dopo la tua conferma e in modo definitivo, senza quarantena, perché un programma in esecuzione potrebbe ancora usarli." ;;
         cat_xcode_derived) echo "Xcode DerivedData" ;;

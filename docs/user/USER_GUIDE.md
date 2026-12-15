@@ -1,6 +1,6 @@
 # User guide (English)
 
-**macOS Cleanup 4.0.6** · Apple Silicon Mac · macOS 11 or later
+**macOS Cleanup 4.0.7** · Apple Silicon Mac · macOS 11 or later
 
 ## What it does
 
@@ -184,7 +184,7 @@ Every subcommand of `macos-cleanup` maps to one engine call. You can use the eng
 | `macos-cleanup history [--json] [--limit N]` | Past runs | yes |
 | `macos-cleanup doctor [--json]` | Health checks | yes |
 | `macos-cleanup schedule install\|remove\|status [--time HH:MM] [--weekday DAY] [--yes]` | Manage the automatic run. `install` shows what it will write and asks first (`--yes` skips the question). `status` is read-only | install and remove change a LaunchAgent file |
-| `macos-cleanup migrate --preview\|--apply\|--undo MANIFEST` | Copy 3.x data to the new layout. `--preview` is read-only | `--apply` and `--undo` copy files |
+| `macos-cleanup migrate --preview\|--apply\|--undo MANIFEST` | Optionally copy historical run data to the new layout. `--preview` is read-only | `--apply` and `--undo` copy files |
 | `macos-cleanup update-self [--check\|--rollback]` | Check for a newer release, install it, or go back to the previous version. Never runs by itself | `--check` is read-only |
 | `macos-cleanup uninstall [--dry-run] [--purge-data]` | Remove the tool | `--dry-run` is read-only |
 | `macos-cleanup version`, `macos-cleanup help` | Version and help | yes |
@@ -229,7 +229,7 @@ These work on `bash cleanup_all.sh` and, where they make sense, are passed throu
 | `--schedule install\|remove\|status`, `--time HH:MM` | install, remove | Manage the automatic run |
 | `--cli` | n/a | Never open the interface |
 | `--tui` | yes | Require the interface. Fails with exit code 2 without a terminal |
-| `--version`, `--help` | yes | Version (`macos-cleanup 4.0.6`) and help |
+| `--version`, `--help` | yes | Version (`macos-cleanup 4.0.7`) and help |
 
 **`--permanent` deletes for good.** Nothing can be restored. It is never used by an automatic run, and it is a setting you must choose on purpose (`remove_mode`). Even then, a folder that cannot be read completely is not deleted in permanent mode.
 
@@ -266,7 +266,7 @@ Precedence, strongest first: command-line flag, `MACOS_CLEANUP_*` environment va
 | `MACOS_CLEANUP_LOG_MAX_AGE_DAYS` | 1 to 365 | 30 | Minimum age for old logs |
 | `MACOS_CLEANUP_DMG_MAX_AGE_DAYS` | 1 to 365 | 30 | Minimum age for installers in Downloads |
 | `MACOS_CLEANUP_DEVICE_SUPPORT_MIN_AGE_DAYS` | 30 to 720 | 180 | Minimum age for iOS Device Support folders |
-| `MACOS_CLEANUP_HOME_TOP_TIMEOUT` | 1 to 120 seconds | 20 | Time limit for the informational list of your largest home folders |
+| `MACOS_CLEANUP_HOME_TOP_TIMEOUT` | 1 to 120 seconds | 60 | Time limit for the informational list of your largest home folders |
 | `MACOS_CLEANUP_ARTIFACT_RETENTION_DAYS` | 0 to 365 | 30 | How long `--prune-artifacts` keeps run folders. 0 disables pruning |
 | `MACOS_CLEANUP_SCHEDULE_TIME` | `HH:MM` | `10:30` | Time of day for the automatic run |
 | `MACOS_CLEANUP_SCHEDULE_WEEKDAY` | `daily`, `mon` to `sun` | `sun` | Day of the automatic run |
@@ -346,6 +346,8 @@ Diagnostics lists a few protected locations by name only; it cannot establish sy
 In Diagnostics, press `F` to open System Settings, then check Privacy & Security for your terminal and the affected folders. Grant only the access you need; macOS may offer per-folder or ask-every-time choices. See [Apple’s security content](https://support.apple.com/en-us/150143) and [macOS 27.3 release notes](https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes).
 
 Restore preserves skipped empty directories and retains a quarantine run when it cannot inspect contents. DeviceSupport selection is skipped when incomplete enumeration prevents identifying the newest version.
+
+Historical run data can remain in its original checkout. Migration is optional. Its preview shows the source checkout version separately from each run’s version evidence and copies unreadable-path lists when requested. Stock rules are skipped, and edited rules are copied as an inactive candidate for review. See [migration guidance](MIGRATING_FROM_V3.md).
 
 ## Automatic runs
 

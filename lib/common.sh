@@ -818,6 +818,12 @@ is_protected_path() {
                 fi
             done
         fi
+        # Older plans may remove the whole npx cache. Check the current contents
+        # even when the candidate names an individual npx installation.
+        if [[ "$normalized_candidate" =~ ^(.*[/]_npx)([/]|$) ]]; then
+            local npx_root="${BASH_REMATCH[1]}"
+            is_user_space_path "$npx_root" && _npx_has_protected_runtime "$npx_root" && exit 0
+        fi
         exit 1  # not protected
     )
 }
@@ -851,8 +857,37 @@ path_contains_protected_descendant() {
                 fi
             done
         fi
+        # A failed native cleanup may fall back to moving its whole target.
+        # npm's normal _cacache command leaves its sibling _npx intact.
+        if [[ ! -L "$normalized_candidate" && ( -d "$normalized_candidate/_npx" || -L "$normalized_candidate/_npx" ) ]] \
+            && is_user_space_path "$normalized_candidate"; then
+            _npx_has_protected_runtime "$normalized_candidate/_npx" && exit 0
+        fi
         exit 1
     )
+}
+
+# npx stores an installed package under _npx/<install>/node_modules. Search
+# only the package-name depth. Preserve the bulk cache when it contains a
+# browser automation or agent runtime, or cannot be inspected completely.
+_npx_has_protected_runtime() {
+    local root="$1" finder=/usr/bin/find found rc=0
+    [[ -L "$root" ]] && return 0
+    [[ -d "$root" ]] || return 1
+    [[ -x "$finder" ]] || finder="find"
+    local -a query=("$finder" "$root" -maxdepth 4 \(
+        -ipath '*/node_modules/playwright' -o -ipath '*/node_modules/playwright-core'
+        -o -ipath '*/node_modules/playwright-chromium' -o -ipath '*/node_modules/playwright-firefox'
+        -o -ipath '*/node_modules/playwright-webkit' -o -ipath '*/node_modules/@playwright/*'
+        -o -ipath '*/node_modules/@openai/codex' -o -ipath '*/node_modules/@openai/codex-*'
+        -o -ipath '*/node_modules/@anthropic-ai/claude-code' -o -ipath '*/node_modules/@google/gemini-cli'
+    \) -print -quit)
+    if type optional_command_with_timeout >/dev/null 2>&1; then
+        found="$(optional_command_with_timeout "${SCAN_TOOL_TIMEOUT:-20}" "${query[@]}" 2>/dev/null)" || rc=$?
+    else
+        found="$("${query[@]}" 2>/dev/null)" || rc=$?
+    fi
+    [[ -n "$found" || "$rc" != 0 ]]
 }
 
 add_never_touch_path() {
@@ -1008,10 +1043,15 @@ dedupe_never_touch_paths() {
 }
 
 normalize_never_touch_paths() {
+    local p norm
+    # An absolute tool location supplied by the session remains protected.
+    # Playwright's "0" selects a package-local install, covered by the npx guard.
+    for p in "${PLAYWRIGHT_BROWSERS_PATH:-}" "${CODEX_HOME:-}"; do
+        if [[ "$p" == /* ]]; then add_never_touch_path "$p"; fi
+    done
     dedupe_never_touch_paths
     # PF3: build pre-normalized copy for is_protected_path hot path
     _NEVER_TOUCH_NORMALIZED=()
-    local p norm
     for p in "${NEVER_TOUCH_PATHS[@]}"; do
         norm="$(normalize_path "$p" || echo "$p")"
         _NEVER_TOUCH_NORMALIZED+=("$norm")
@@ -1102,22 +1142,30 @@ _load_app_bundle_id_cache() {
         local py_code
         py_code=$(cat <<'EOF'
 import os, plistlib, sys
+
+def bundle_id(path):
+    try:
+        with open(path, "rb") as f:
+            value = plistlib.load(f).get("CFBundleIdentifier")
+            return value if isinstance(value, str) else ""
+    except Exception:
+        return ""
+
 dirs = sys.argv[1:]
 for d in dirs:
     if not os.path.isdir(d):
         continue
     for root, subdirs, files in os.walk(d, followlinks=True):
         depth = root.count(os.sep) - d.count(os.sep)
-        if "Info.plist" in files:
-            plist_path = os.path.join(root, "Info.plist")
-            try:
-                with open(plist_path, "rb") as f:
-                    plist = plistlib.load(f)
-                    bid = plist.get("CFBundleIdentifier")
-                    if bid:
-                        sys.stdout.write(bid + "\n")
-            except Exception:
-                pass
+        if "Info.plist" in files and os.path.basename(root) == "Contents" and os.path.dirname(root).lower().endswith(".app"):
+            bid = bundle_id(os.path.join(root, "Info.plist"))
+            if bid:
+                sys.stdout.write(bid + "\n")
+            if bid == "com.openai.codex":
+                # Skydive can be bundled in ChatGPT instead of installed on its own.
+                component = os.path.join(root, "Resources", "Skydive.app", "Contents", "Info.plist")
+                if bundle_id(component) == "com.openai.sky.dive":
+                    sys.stdout.write("com.openai.sky.dive\n")
             del subdirs[:]
         elif depth >= 3:
             del subdirs[:]
@@ -1128,13 +1176,20 @@ EOF
     fi
 
     # Fallback to defaults read loop if python3 is not available
-    local dir
+    local dir component
     for dir in "${dirs[@]}"; do
         [[ -d "$dir" ]] || continue
         while IFS= read -r -d '' plist; do
+            [[ "$plist" == *.app/Contents/Info.plist ]] || continue
             local bundle_id
             bundle_id="$(defaults read "$plist" CFBundleIdentifier 2>/dev/null || true)"
             [[ -n "$bundle_id" ]] && APP_BUNDLE_ID_CACHE="${APP_BUNDLE_ID_CACHE}${bundle_id}"$'\n'
+            if [[ "$bundle_id" == com.openai.codex ]]; then
+                component="${plist%/*}/Resources/Skydive.app/Contents/Info.plist"
+                if [[ "$(get_plist_bundle_id "$component")" == com.openai.sky.dive ]]; then
+                    APP_BUNDLE_ID_CACHE="${APP_BUNDLE_ID_CACHE}com.openai.sky.dive"$'\n'
+                fi
+            fi
         done < <(find -L "$dir" -maxdepth 3 -name "Info.plist" -print0 2>/dev/null)
     done
 }
@@ -1191,9 +1246,12 @@ app_bundle_exists() {
         else
             found="$(mdfind "kMDItemCFBundleIdentifier == \"$bundle_id\"" 2>/dev/null)" || found=""
         fi
-        if [[ -n "$found" ]]; then
-            return 0
-        fi
+        local app
+        while IFS= read -r app; do
+            # Spotlight may still have the record for a removed bundle.
+            [[ "$app" == /*.app ]] || continue
+            [[ "$(get_plist_bundle_id "$app/Contents/Info.plist")" == "$bundle_id" ]] && return 0
+        done <<< "$found"
     fi
     return 1
 }

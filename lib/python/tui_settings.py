@@ -14,6 +14,7 @@ Nothing a user types becomes part of a command line: values are coerced to the
 row's kind (bool, choice, int, time, list of known ids) and reach the engine
 only as environment variables.
 """
+import glob
 import json
 import os
 import plistlib
@@ -126,7 +127,7 @@ SCHEMA = [
     # -- performance ----------------------------------------------------------------------
     Setting('log_level', 'choice', 'INFO', 'performance', store='local', choices=('DEBUG', 'INFO', 'WARN', 'ERROR')),
     Setting('scan_jobs', 'int', 4, 'performance', env=_P + 'SCAN_JOBS', low=1, high=8),
-    Setting('home_top_timeout', 'int', 20, 'performance', env=_P + 'HOME_TOP_TIMEOUT', low=1, high=120, step=5),
+    Setting('home_top_timeout', 'int', 60, 'performance', env=_P + 'HOME_TOP_TIMEOUT', low=1, high=120, step=5),
     # -- history --------------------------------------------------------------------------
     Setting('artifact_retention_days', 'int', 30, 'history', env=_P + 'ARTIFACT_RETENTION_DAYS', low=0, high=365),
     Setting('prune_now', 'action', None, 'history'),
@@ -634,10 +635,19 @@ def next_run(status, now=None):
 
 
 def legacy_detected(environ=None):
-    """True when MACOS_CLEANUP_LEGACY_DIR points at a v3 checkout that still has
-    logs/ or reports/ (the migrate hint). The doctor read model reports the
-    default legacy location as well; the interface prefers that."""
+    """Check a configured source for historical run artifacts when doctor is unavailable."""
     environ = os.environ if environ is None else environ
     path = environ.get(_P + 'LEGACY_DIR') or ''
-    return bool(path) and os.path.isdir(os.path.join(path, '.git')) and (
-        os.path.isdir(os.path.join(path, 'reports')) or os.path.isdir(os.path.join(path, 'logs')))
+    if not path or not os.path.isfile(os.path.join(path, 'cleanup_all.sh')):
+        return False
+    patterns = (('logs', 'cleanup_*.log'), ('logs', 'unreadable_*.txt'),
+                ('reports', 'report_*.md'), ('reports', 'plan_*.json'),
+                ('reports', 'journal_*.jsonl'), ('reports', 'restore_*.tsv'))
+    run_id = re.compile(r'^\d{4}-\d{2}-\d{2}_\d{6}_\d+$')
+    for folder, pattern in patterns:
+        prefix, suffix = pattern.split('*')
+        for item in glob.iglob(os.path.join(path, folder, pattern)):
+            name = os.path.basename(item)
+            if os.path.isfile(item) and run_id.fullmatch(name[len(prefix):-len(suffix)]):
+                return True
+    return False

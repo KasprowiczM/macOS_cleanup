@@ -261,6 +261,35 @@ NEVER_TOUCH_PATHS=(
     "$HOME/Library/Safari"
     # Developer signing & certificates
     "$HOME/Library/MobileDevice/Provisioning Profiles"
+    # Automation browsers and agent runtimes shared by tools and projects
+    "$HOME/Library/Caches/ms-playwright"
+    "$HOME/Library/Caches/ms-playwright-go"
+    "$HOME/Library/Caches/ms-playwright-mcp"
+    "$HOME/Library/Caches/org.webkit.Playwright"
+    "$HOME/Library/Caches/Codex"
+    "$HOME/Library/Caches/com.openai.codex"
+    "$HOME/Library/Caches/com.openai.chat"
+    "$HOME/Library/Caches/com.openai.sky.dive"
+    "$HOME/Library/Caches/com.openai.sky.CUAService"
+    "$HOME/Library/Caches/antigravity"
+    "$HOME/Library/Caches/com.google.antigravity"
+    "$HOME/Library/Caches/com.google.antigravity.ShipIt"
+    "$HOME/Library/Caches/com.google.antigravity-ide"
+    "$HOME/Library/Caches/com.google.antigravity-ide.ShipIt"
+    "$HOME/Library/Caches/claude-cli-nodejs"
+    "$HOME/Library/Caches/claude-hostloop-plugins"
+    "$HOME/Library/Caches/com.anthropic.claudefordesktop"
+    "$HOME/Library/Caches/com.anthropic.claudefordesktop.ShipIt"
+    "$HOME/Library/Caches/cursor-compile-cache"
+    "$HOME/.cache/ms-playwright"
+    "$HOME/.cache/ms-playwright-go"
+    "$HOME/.cache/ms-playwright-mcp"
+    "$HOME/.cache/codex-runtimes"
+    "$HOME/.cache/antigravity"
+    "$HOME/.cache/claude"
+    "$HOME/.codex"
+    "$HOME/.claude"
+    "$HOME/.gemini/antigravity"
     # Developer source trees (P0-3)
     "$HOME/Developer"
     "$HOME/Projects"
@@ -300,7 +329,7 @@ NEVER_TOUCH_PATHS=(
 # Run-artifact retention (logs/ and reports/), in days. 0 disables pruning.
 # ---------------------------------------------------------------------------
 : "${ARTIFACT_RETENTION_DAYS:=30}"
-: "${HOME_TOP_DIRS_TIMEOUT:=20}"
+: "${HOME_TOP_DIRS_TIMEOUT:=60}"
 
 # ---------------------------------------------------------------------------
 # Colours — set NO_COLOR=1 to disable

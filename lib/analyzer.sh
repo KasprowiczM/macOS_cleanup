@@ -576,14 +576,14 @@ analyze_disk_overview() {
     # --- Largest directories in home (PF2: skip for --category X) ---
     # Phase 2: this walk alone took ~102 s of a ~322 s full scan. It is
     # informational only, so it is bounded (setting home_top_timeout, default
-    # 20 s), stays on the home volume (-x) and skips iCloud Drive and
+    # 60 s), stays on the home volume (-x) and skips iCloud Drive and
     # CloudStorage, whose dataless files must not be enumerated or fetched.
     if _is_full_scan; then
         print_info "$(t "disk_home_top10")"
         local home_top="" home_line home_dir home_rc home_slow="" home_tmp="" home_n=0 home_i home_pids=""
-        local home_limit="${HOME_TOP_DIRS_TIMEOUT:-20}"
-        case "$home_limit" in ''|*[!0-9]*) home_limit=20 ;; esac
-        (( home_limit >= 1 )) || home_limit=20
+        local home_limit="${HOME_TOP_DIRS_TIMEOUT:-60}"
+        case "$home_limit" in ''|*[!0-9]*) home_limit=60 ;; esac
+        (( home_limit >= 1 )) || home_limit=60
         # Every top-level directory is measured at the same time, each under
         # the whole budget. Measured one after another with a share of the
         # budget each, the few really large trees all timed out and the list
@@ -676,7 +676,7 @@ analyze_trash() {
 
     # Show top 5 largest items in trash
     if (( ${#FOUND_TRASH_ITEMS[@]} > 0 )); then
-        echo -e "  ${C_DIM}$(t "trash_top_items"):${C_RESET}"
+        echo -e "  ${C_DIM}$(t "trash_top_items")${C_RESET}"
         local top5=""
         top5=$(printf '%s' "$size_list" | sort -rn | head -5) || true
         while IFS=' ' read -r bytes path; do
@@ -724,7 +724,7 @@ analyze_user_caches() {
 
     print_found "$(t "user_caches_found"): $(t "in_items" "$(bytes_to_human "$total")" "${#FOUND_USER_CACHES[@]}")"
 
-    echo -e "  ${C_DIM}$(t "user_caches_top10"):${C_RESET}"
+    echo -e "  ${C_DIM}$(t "user_caches_top10")${C_RESET}"
     local top10=""
     top10=$(printf '%s' "$size_list" | sort -rn | head -10) || true
     while IFS=' ' read -r bytes path; do
@@ -799,35 +799,25 @@ analyze_app_specific_caches() {
 }
 
 # ---------------------------------------------------------------------------
-# analyze_system_caches — /Library/Caches (SIP-protected; report size only)
+# analyze_system_caches — /Library/Caches (report size only)
 # ---------------------------------------------------------------------------
 analyze_system_caches() {
-    print_section "Cache systemowe (/Library/Caches)"
+    print_section "$(t system_caches)"
 
-    local dirs=(
-        "/Library/Caches"
-    )
-
-    local total=0
-    for dir in "${dirs[@]}"; do
-        [[ -d "$dir" ]] || continue
-        local bytes
-        bytes=$(path_size_bytes "$dir")
-        local b="${bytes:-0}"
-        if (( b > 0 )); then
-            FOUND_SYSTEM_CACHES+=("$dir")
-            total=$(( total + b ))
-            printf "  %8s  %s\n" "$(bytes_to_human "$b")" "$dir"
-        fi
-    done
+    local dir=/Library/Caches total=0
+    if [[ -d "$dir" ]]; then
+        total="$(path_size_bytes "$dir")" || total=0
+    fi
 
     catbytes_set "system-caches" "$total"
     if (( total > 0 )); then
-        print_found "System Caches: $(bytes_to_human "$total")"
-        print_info  "  $(t "system_caches_sip_warn")"
-        print_info  "  Cleanup: sudo periodic daily  or  sudo purge"
-    else
-        print_ok "$(t "system_caches_ok")"
+        FOUND_SYSTEM_CACHES+=("$dir")
+        print_found "$(t cat_system_caches): $(bytes_to_human "$total")"
+    fi
+    if analysis_path_partial "$dir"; then
+        print_info "$(t system_caches_unreadable)"
+    elif (( total == 0 )); then
+        print_ok "$(t system_caches_ok)"
     fi
 }
 
@@ -1004,6 +994,19 @@ analyze_tmp() {
 # ---------------------------------------------------------------------------
 # analyze_app_leftovers — orphaned app support/prefs/containers
 # ---------------------------------------------------------------------------
+_leftover_owner_installed() {
+    local label="$1" binary
+    if app_bundle_exists "$label"; then return 0; fi
+    case "$label" in
+        # ChatGPT kept its former directory through the bundle ID change.
+        com.openai.chat) app_bundle_exists com.openai.codex ;;
+        com.vercel.cli)
+            binary="$(type -P vercel)" && [[ -f "$binary" && -x "$binary" ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
 analyze_app_leftovers() {
     print_section "$(t "leftovers_section")"
 
@@ -1039,7 +1042,7 @@ analyze_app_leftovers() {
             if [[ "$basename" =~ ^[a-zA-Z]{2,}\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+ ]]; then
                 # Phase 2: the cheap protection check before the bundle lookup.
                 is_protected_path "$item" && continue
-                if ! app_bundle_exists "$basename" 2>/dev/null; then
+                if ! _leftover_owner_installed "$basename" 2>/dev/null; then
                     local bytes
                     bytes=$(path_size_bytes "$item")
                     local b="${bytes:-0}"
@@ -1149,9 +1152,10 @@ analyze_dev_environment() {
         if [[ -d "$npm_cache_dir" ]]; then
             if validate_cache_path "$npm_cache_dir"; then
                 npm_cacache="${npm_cache_dir}/_cacache"
-                [[ -d "$npm_cacache" ]] || npm_cacache="$npm_cache_dir"
-                local npm_size
-                npm_size=$(path_size_bytes "$npm_cacache")
+                local npm_size=0
+                if [[ -d "$npm_cacache" ]]; then
+                    npm_size=$(path_size_bytes "$npm_cacache")
+                fi
                 if (( npm_size > 0 )); then
                     FOUND_DEV_ITEMS+=("npm_cache:$npm_cache_dir")
                     catbytes_set "npm" "$npm_size"
@@ -1159,7 +1163,9 @@ analyze_dev_environment() {
                 fi
 
                 npm_npx="${npm_cache_dir}/_npx"
-                if [[ -d "$npm_npx" ]]; then
+                if [[ -d "$npm_npx" ]] && is_protected_path "$npm_npx"; then
+                    print_info "$(t npx_cache_protected)"
+                elif [[ -d "$npm_npx" ]]; then
                     local npx_size
                     npx_size=$(path_size_bytes "$npm_npx")
                     if (( npx_size > 0 )); then
@@ -1803,7 +1809,7 @@ run_full_analysis() {
         done
     done
     if [[ "${ANALYSIS_PARTIAL:-0}" == 1 || -s "$(analysis_unreadable_file)" ]]; then
-        mc_warning scan_partial "Some locations could not be fully scanned. The reported sizes are lower bounds."
+        mc_warning scan_partial "$(t scan_partial_warning)"
     fi
 }
 

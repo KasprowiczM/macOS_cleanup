@@ -129,14 +129,21 @@ def read_text_file(path, limit=512 * 1024, tail=True):
 
 
 def read_unreadable(state_dir, run_id):
-    """Paths the run could not read: <state>/runs/<run>/unreadable.tsv (first column)."""
+    """Read kind/path records and older path-only or path/reason records."""
     if not run_id or not tui_registry.RUN_ID_PATTERN.fullmatch(str(run_id)):
         return []
     text = read_text_file(os.path.join(state_dir, 'runs', run_id, 'unreadable.tsv'), 1024 * 1024, tail=False)
     out = []
+    seen = set()
     for line in (text or '').splitlines():
         if line.strip() and not line.startswith('#'):
-            out.append(line.split('\t')[0].strip())
+            fields = line.split('\t', 1)
+            path = fields[0].strip()
+            if len(fields) > 1 and not path.startswith(('/', '~')):
+                path = fields[1].strip()
+            if path and path not in seen:
+                seen.add(path)
+                out.append(path)
     return out[:5000]
 
 

@@ -1,12 +1,12 @@
-# Migrating from 3.x
+# Migrating historical run data
 
-**macOS Cleanup 4.0.6.** This page lists what changed since 3.0.7 and how to bring your old runs along. Nothing here deletes your old files.
+**macOS Cleanup 4.0.7.** This page lists what changed since 3.0.7 and how to optionally copy historical runs from an older layout, including one still inside a current checkout. Nothing here deletes your old files.
 
 ## The short version
 
-1. Install 4.0.6 (see [INSTALL.md](INSTALL.md)). It leaves your old 3.x folder alone.
-2. Run `macos-cleanup migrate --preview` to see what would be copied.
-3. Run `macos-cleanup migrate --apply` to copy it.
+1. Install 4.0.7 (see [INSTALL.md](INSTALL.md)). It leaves your old 3.x folder alone.
+2. Optionally run `macos-cleanup migrate --preview` to see what would be copied; old history can stay in place.
+3. If you want the history in the new layout, run `macos-cleanup migrate --apply` to copy it.
 4. Quarantine runs you made with 3.x stay restorable with `macos-cleanup restore`.
 
 ## What changed
@@ -55,19 +55,20 @@ macos-cleanup migrate --undo MANIFEST
 - `--apply` copies, records a SHA-256 for each file, and writes a manifest under `~/.local/state/macos-cleanup/backups/layout-<timestamp>/`.
 - `--undo MANIFEST` removes only files that `--apply` created and that still match their recorded checksum, and puts back anything it overwrote.
 
-It looks for your old folder in `MACOS_CLEANUP_LEGACY_DIR` if you set it, then in the folder the 3.x installer used by default, then in the current folder if that is a 3.x checkout.
+It looks for the source in `MACOS_CLEANUP_LEGACY_DIR` if set, then the old default location, then the current checkout when it contains historical run artifacts. The source checkout may itself run a newer version.
 
 | From your old folder | To |
 |----------------------|----|
 | `logs/cleanup_<run>.log` | `runs/<run>/engine.log` |
+| `logs/unreadable_<run>.txt` | `runs/<run>/unreadable.tsv` |
 | `reports/report_<run>.md`, `plan_<run>.json`, `journal_<run>.jsonl` | `runs/<run>/report.md`, `plan.json`, `journal.jsonl` |
 | `reports/restore_<run>.tsv`, when that quarantine run still exists | `<quarantine>/<run>/manifest.tsv` |
 | `reports/restore_<run>.tsv`, when the run no longer exists | `legacy/reports/restore_<run>.tsv` in the state folder (reported as an orphan, never deleted) |
 | `cleanup_rules.yaml`, if you edited it | `~/.config/macos-cleanup/rules.local.yaml.from-v3` (not active; review it) |
 
-Copied 3.x runs show up in History marked as legacy. Plans from 3.x are copied for reference only: see below.
+Copied historical runs show up in History marked as legacy. The source checkout program version is shown separately. Each generated run summary uses validated version evidence from its matching plan or startup log, or `unknown` when neither is available. Plans from 3.x are copied for reference only: see below.
 
-If you edited the shipped `cleanup_rules.yaml`, 4.x does not apply your edits automatically. Move the entries you still want into `rules.local.yaml`. That overlay can only make rules stricter, so an edit that marked something `safe` will not carry over.
+A `cleanup_rules.yaml` matching stock 3.0.7 or the current release rules is skipped. If you edited the shipped `cleanup_rules.yaml`, 4.x does not apply your edits automatically. Move the entries you still want into `rules.local.yaml`. That overlay can only make rules stricter, so an edit that marked something `safe` will not carry over.
 
 ## Old quarantine runs stay restorable
 

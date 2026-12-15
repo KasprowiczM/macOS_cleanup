@@ -64,7 +64,7 @@ EOF
     local _unreadable
     _unreadable="$(analysis_unreadable_count 2>/dev/null)" || _unreadable=0
     if (( ${_unreadable:-0} > 0 )); then
-        echo "| Not fully readable (macOS privacy or permissions) | ${_unreadable} locations — sizes there are lower bounds; see $(analysis_unreadable_file) |" >> "$REPORT_FILE"
+        echo "| $(t cli_unreadable_label) | $(t cli_unreadable_detail "$(t cli_location_count "$_unreadable")") — $(analysis_unreadable_file) |" >> "$REPORT_FILE"
     fi
     # P1-1: report-only bytes are sized but never removed; show them apart.
     if (( ${TOTAL_INFORMATIONAL_BYTES:-0} > 0 )); then
@@ -345,7 +345,7 @@ print_summary_report() {
         local _unreadable_n
         _unreadable_n="$(analysis_unreadable_count 2>/dev/null)" || _unreadable_n=0
         if (( ${_unreadable_n:-0} > 0 )); then
-            echo -e "  ${C_YELLOW}Not fully readable:${C_RESET}     ${_unreadable_n} locations (macOS privacy or permissions); their sizes are lower bounds"
+            echo -e "  ${C_YELLOW}$(t cli_unreadable_label):${C_RESET}     $(t cli_unreadable_detail "$(t cli_location_count "$_unreadable_n")")"
         fi
     fi
 

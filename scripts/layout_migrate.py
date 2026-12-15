@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy the run data of a v3 checkout into the v4 folders (macos-cleanup migrate).
+"""Copy historical run data into the current folders (macos-cleanup migrate).
 
 Explicit and reversible. Nothing here runs by itself.
 
@@ -7,13 +7,14 @@ Explicit and reversible. Nothing here runs by itself.
     layout_migrate.py --apply              copy it, with a backup and a manifest
     layout_migrate.py --undo MANIFEST      take back what --apply created
 
-The v3 checkout is only ever read: it is never changed, renamed or deleted.
+The source checkout is only ever read: it is never changed, renamed or deleted.
 Nothing is ever moved; every file is a copy, so disk use grows by the size of
 the logs and reports only.
 
 What is copied (always as copies):
 
     logs/cleanup_<run>.log            -> <state>/runs/<run>/engine.log
+    logs/unreadable_<run>.txt         -> <state>/runs/<run>/unreadable.tsv
     reports/report_<run>.md           -> <state>/runs/<run>/report.md
     reports/plan_<run>.json           -> <state>/runs/<run>/plan.json
     reports/journal_<run>.jsonl       -> <state>/runs/<run>/journal.jsonl
@@ -24,7 +25,7 @@ What is copied (always as copies):
                                       -> <state>/legacy/reports/restore_<run>.tsv   otherwise
                                          (an orphan; it is reported and never deleted)
     cleanup_rules.yaml                -> <config>/rules.local.yaml.from-v3    only when it differs
-                                         from the shipped 3.0.7 copy; it is NOT active, review it
+                                         from the shipped v3 and current release rules; inactive
 
 Plans written by 3.x carry no HMAC and are refused by `apply --from-plan`; they are
 copied only so the History tab can show them.
@@ -44,6 +45,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tempfile
 import time
@@ -51,9 +53,14 @@ import time
 FORMAT = "macos-cleanup-layout-migration"
 NAME = "macos-cleanup"
 MAX_BYTES = 64 * 1024 * 1024
-RUN_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_\d+$")
+RUN_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}_\d+", re.ASCII)
+VERSION_RE = re.compile(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z.+-]*)?", re.ASCII)
+LOG_VERSION_RE = re.compile(r"^(?:\[[0-9 :-]+\] \[INFO\] )?=== (?:macOS_cleanup|macos-cleanup|cleanup_all\.sh) "
+                            r"v([^\s]+) started ===\r?$", re.M)
 # sha256 of cleanup_rules.yaml as shipped in release 3.0.7; a v3 file with this digest is unedited.
 SHIPPED_RULES_SHA256 = ("02916d530ea51831a212a950e37fc70447c49184e37c930a60e7859492111469",)
+# The unmodified rules shipped by 4.0.6 and 4.0.7 also appear in ordinary checkouts.
+STOCK_V4_RULES_SHA256 = "65a2defff4a206819d120063e7fbbda61be49bded2a4dee48717beb15b734979"
 LEGACY_DEFAULT_DIR = ("Dev_Env", "macOS_cleanup")
 
 
@@ -146,28 +153,66 @@ def _write_json(path, value):
     _atomic_write(path, data=(json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
 
-def _is_legacy_checkout(path):
+def _is_source_checkout(path):
     return bool(path) and os.path.isdir(path) and os.path.isfile(os.path.join(path, "cleanup_all.sh"))
 
 
-def _legacy_version(path):
-    """Version of a checkout (VERSION file, else SCRIPT_VERSION of a v3 one), or 3 when unreadable."""
+def _read_regular_prefix(path, limit):
     try:
-        with open(os.path.join(path, "VERSION"), encoding="utf-8") as handle:
-            text = handle.read().strip()
-            if text:
-                return text
+        def open_regular(name, flags):
+            return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+        with open(path, "rb", opener=open_regular) as handle:
+            if stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return handle.read(limit)
     except OSError:
         pass
+    return b""
+
+
+def _metadata_json(path, limit):
+    raw = _read_regular_prefix(path, limit + 1)
+    if not raw or len(raw) > limit:
+        return {}
     try:
-        with open(os.path.join(path, "config", "defaults.sh"), encoding="utf-8", errors="replace") as handle:
-            for line in handle:
-                match = re.match(r'\s*(?:readonly\s+)?SCRIPT_VERSION="([^"]+)"', line)
-                if match:
-                    return match.group(1)
-    except OSError:
-        pass
-    return "3"
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _version_or_unknown(value):
+    if isinstance(value, str) and len(value) <= 64 and VERSION_RE.fullmatch(value):
+        return value
+    return "unknown"
+
+
+def _checkout_version(path):
+    """Version of the program in this checkout, separate from historical runs."""
+    raw = _read_regular_prefix(os.path.join(path, "VERSION"), 256)
+    version = _version_or_unknown(raw.decode("utf-8", "replace").strip())
+    if version != "unknown":
+        return version
+    defaults = _read_regular_prefix(os.path.join(path, "config", "defaults.sh"), 64 * 1024)
+    match = re.search(r'^\s*(?:readonly\s+)?SCRIPT_VERSION="([^"]+)"', defaults.decode("utf-8", "replace"), re.M)
+    return _version_or_unknown(match.group(1) if match else None)
+
+
+def _run_version(run, artifacts):
+    """Use recorded plan metadata or the engine's own startup banner."""
+    files = dict(artifacts)
+    if "plan.json" in files:
+        plan = _metadata_json(files["plan.json"], 2 * 1024 * 1024)
+        if plan.get("run_id", run) == run and plan.get("tool", "cleanup_all.sh") in ("cleanup_all.sh", NAME):
+            version = _version_or_unknown(plan.get("tool_version"))
+            if version != "unknown":
+                return version
+    if "engine.log" in files:
+        header = _read_regular_prefix(files["engine.log"], 64 * 1024).decode("utf-8", "replace")
+        match = LOG_VERSION_RE.search(header)
+        if match:
+            return _version_or_unknown(match.group(1))
+    return "unknown"
 
 
 def _now():
@@ -183,11 +228,20 @@ def toolkit_root():
     return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
+def _current_stock_rules_digest():
+    receipt = _metadata_json(os.path.join(toolkit_root(), "RELEASE_MANIFEST.json"), 1024 * 1024)
+    files = receipt.get("files")
+    digest = files.get("cleanup_rules.yaml") if isinstance(files, dict) else None
+    if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
+        return digest
+    return None
+
+
 def find_source(explicit, env):
-    """The v3 checkout: --source, else $MACOS_CLEANUP_LEGACY_DIR, else ~/Dev_Env/macOS_cleanup,
+    """The history source: --source, else $MACOS_CLEANUP_LEGACY_DIR, else ~/Dev_Env/macOS_cleanup,
     else the checkout this script lives in."""
     if explicit:
-        if not _is_legacy_checkout(explicit):
+        if not _is_source_checkout(explicit):
             raise UsageError("%s does not look like a macOS Cleanup folder (cleanup_all.sh is missing)." % explicit)
         return os.path.realpath(explicit)
     candidates = []
@@ -199,7 +253,7 @@ def find_source(explicit, env):
         if os.path.exists(os.path.join(root, ".git")):
             candidates.append(root)
     for candidate in candidates:
-        if _is_legacy_checkout(candidate):
+        if _is_source_checkout(candidate):
             return os.path.realpath(candidate)
     return None
 
@@ -219,7 +273,7 @@ def _list(folder, prefix, suffix):
         if not (name.startswith(prefix) and name.endswith(suffix)):
             continue
         run = name[len(prefix):len(name) - len(suffix)] if suffix else name[len(prefix):]
-        if RUN_RE.match(run):
+        if RUN_RE.fullmatch(run):
             found.append((run, os.path.join(folder, name)))
     return found
 
@@ -271,24 +325,27 @@ def build_plan(source, paths, overwrite=False, shipped=SHIPPED_RULES_SHA256):
     run_files = {}
     for run, src in _list(logs, "cleanup_", ".log"):
         run_files.setdefault(run, []).append(("engine.log", src))
+    for run, src in _list(logs, "unreadable_", ".txt"):
+        run_files.setdefault(run, []).append(("unreadable.tsv", src))
     for prefix, suffix, target in (("report_", ".md", "report.md"), ("plan_", ".json", "plan.json"),
                                    ("journal_", ".jsonl", "journal.jsonl")):
         for run, src in _list(reports, prefix, suffix):
             run_files.setdefault(run, []).append((target, src))
-    version = _legacy_version(source)
     for run in sorted(run_files):
         copied = 0
         for target, src in run_files[run]:
             entry = add("run-" + target.split(".")[0], "state", "runs/%s/%s" % (run, target), src=src)
-            if entry is not None and entry["action"] in ("copy", "same"):
+            if entry is not None and entry["action"] in ("copy", "same", "overwrite"):
                 copied += 1
         summary = os.path.join(roots["state"], "runs", run, "run.json")
         if copied and not os.path.lexists(summary):
             stamp = "%s-%s-%sT%s:%s:%s" % (run[0:4], run[5:7], run[8:10], run[11:13], run[13:15], run[15:17])
+            version = _run_version(run, run_files[run])
             body = {"schema_version": "2.0", "tool": NAME, "version": version, "run_id": run, "mode": "legacy",
                     "legacy": True, "dry_run": None, "started_at": stamp, "result": "unknown",
-                    "note": "Imported from a v3 checkout by macos-cleanup migrate; no run summary existed."}
+                    "note": "Imported from historical files by macos-cleanup migrate; no run summary existed."}
             add("run-summary", "state", "runs/%s/run.json" % run,
+                note="recorded version %s" % version if version != "unknown" else "original version unavailable",
                 data=(json.dumps(body, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
     for run, src in _list(reports, "restore_", ".tsv"):
@@ -302,14 +359,16 @@ def build_plan(source, paths, overwrite=False, shipped=SHIPPED_RULES_SHA256):
 
     rules = os.path.join(source, "cleanup_rules.yaml")
     if _regular(rules):
-        if _sha256(rules) in shipped:
+        digest = _sha256(rules) if os.path.getsize(rules) <= MAX_BYTES else None
+        if digest and (digest in shipped or digest in (STOCK_V4_RULES_SHA256, _current_stock_rules_digest())):
+            note = "it matches the shipped 3.0.7 copy" if digest in shipped else "it matches the current shipped rules"
             entries.append({"kind": "rules", "root": "config", "src": rules, "rel": "config/rules.local.yaml.from-v3",
                             "dest": os.path.join(roots["config"], "rules.local.yaml.from-v3"), "action": "skip",
-                            "data": None, "note": "it matches the shipped 3.0.7 copy", "sha256_src": None,
+                            "data": None, "note": note, "sha256_src": None,
                             "sha256_before": None, "protected": False})
         else:
             add("rules", "config", "rules.local.yaml.from-v3", src=rules,
-                note="your edited rules; not active, review them before renaming")
+                note="candidate rules for review (inactive)")
     return entries
 
 
@@ -347,7 +406,7 @@ TODO = ("copy", "create", "overwrite")
 
 def cmd_preview(source, paths, args, out):
     plan = build_plan(source, paths, args.overwrite, tuple(args.shipped_sha256) or SHIPPED_RULES_SHA256)
-    print("Found a v3 checkout: %s (version %s)." % (source, _legacy_version(source)), file=out)
+    print("History source: %s (program version %s)." % (source, _checkout_version(source)), file=out)
     print("Run data goes to %s; restore manifests to %s." % (paths["state"], paths["quarantine"]), file=out)
     if not plan:
         print("There is no run data to bring over.", file=out)
@@ -359,7 +418,7 @@ def cmd_preview(source, paths, args, out):
         print("%d restore manifest(s) have no quarantine run and go to %s/legacy/reports; they are never deleted."
               % (len(orphans), paths["state"]), file=out)
     if todo:
-        print("Nothing was changed. Run with --apply to copy these %d file(s); your v3 folder is never "
+        print("Nothing was changed. Run with --apply to copy these %d file(s); your source folder is never "
               "deleted and --undo takes the copies back." % len(todo), file=out)
     else:
         print("Nothing would change.", file=out)
@@ -415,7 +474,7 @@ def cmd_apply(source, paths, args, out):
     manifest = {"format": FORMAT, "format_version": 1, "status": "in_progress", "created": stamp,
                 "source": source, "roots": {"state": state, "config": paths["config"],
                                             "quarantine": paths["quarantine"]},
-                "toolkit_version": _legacy_version(toolkit_root()), "entries": records, "created_dirs": [],
+                "toolkit_version": _checkout_version(toolkit_root()), "entries": records, "created_dirs": [],
                 "config_created": False}
     _write_json(manifest_path, manifest)
 
@@ -438,7 +497,7 @@ def cmd_apply(source, paths, args, out):
     print("Copied %d file(s)." % len(todo), file=out)
     print("Manifest and backups: %s" % backup_dir, file=out)
     print("To undo: macos-cleanup migrate --undo %s" % manifest_path, file=out)
-    print("Your v3 folder %s was not changed." % source, file=out)
+    print("Your source folder %s was not changed." % source, file=out)
     return 0
 
 
@@ -532,7 +591,7 @@ def cmd_undo(arg, args, out):
     manifest["status"] = "undone"
     manifest["undone"] = _now()
     _write_json(manifest_path, manifest)
-    print("Undone: %d file(s) restored or removed. Your v3 folder was never touched." % len(plans), file=out)
+    print("Undone: %d file(s) restored or removed. Your source folder was never touched." % len(plans), file=out)
     return 0
 
 
@@ -540,12 +599,12 @@ def main(argv=None, out=None, env=None):
     out = out or sys.stdout
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(prog="macos-cleanup migrate",
-                                     description="Copy the run data of a v3 checkout into the v4 folders.")
+                                     description="Copy historical run data from a checkout into the current folders.")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--preview", action="store_true", help="show what would be copied (default)")
     group.add_argument("--apply", action="store_true", help="copy it, with backup and manifest")
     group.add_argument("--undo", metavar="MANIFEST", help="take back an --apply from its manifest.json (or its folder)")
-    parser.add_argument("--source", help="the v3 checkout (default: $MACOS_CLEANUP_LEGACY_DIR, ~/Dev_Env/macOS_cleanup, "
+    parser.add_argument("--source", help="the history source (default: $MACOS_CLEANUP_LEGACY_DIR, ~/Dev_Env/macOS_cleanup, "
                                          "then this checkout)")
     parser.add_argument("--overwrite", action="store_true",
                         help="replace differing files in the new folders after backing them up")
@@ -570,7 +629,7 @@ def main(argv=None, out=None, env=None):
         paths = resolve_paths(env)
         source = find_source(args.source, env)
         if not source:
-            print("No v3 checkout was found, so there is nothing to migrate. "
+            print("No history source was found, so there is nothing to migrate. "
                   "If it lives somewhere unusual, pass --source FOLDER.", file=out)
             return 0
         if args.apply:

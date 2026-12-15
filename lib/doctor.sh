@@ -326,44 +326,65 @@ _dr_collect_quarantine() {
 }
 
 _dr_collect_legacy() {
-    local cand="" c d f id reports_dir logs_dir restore_dir n
+    local cand="" c d f id name reports_dir logs_dir restore_file qrun runs="" seen=0
+    local run_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}_[0-9]+$'
+    local legacy_re='"legacy"[[:space:]]*:[[:space:]]*true[[:space:]]*[,}]' id_re
     MC_DR_LEG_CHECKOUT=""; MC_DR_LEG_LOGS=0; MC_DR_LEG_REPORTS=0; MC_DR_LEG_ORPHANS=0; MC_DR_LEG_MIGRATED=0
+    MC_DR_LEG_RUNS=0; MC_DR_LEG_RESTORE_PENDING=0
     for c in "${MACOS_CLEANUP_LEGACY_DIR:-}" "${HOME:-}/Dev_Env/macOS_cleanup" \
         "$( [ "${MC_PATHS_MODE:-}" = "checkout" ] && printf '%s' "${MC_PROGRAM_DIR:-}" )"; do
         [ -n "$c" ] || continue
         if [ -d "$c" ] && [ -f "${c%/}/cleanup_all.sh" ]; then cand="${c%/}"; break; fi
     done
-    if [ -n "$cand" ]; then
-        MC_DR_LEG_CHECKOUT="$cand"
-        logs_dir="${cand}/logs"; reports_dir="${cand}/reports"
-        n=0; for f in "$logs_dir"/cleanup_*.log; do if [ -e "$f" ]; then n=$(( n + 1 )); fi; done
-        MC_DR_LEG_LOGS="$n"
-        n=0; for f in "$reports_dir"/report_*.md; do if [ -e "$f" ]; then n=$(( n + 1 )); fi; done
-        MC_DR_LEG_REPORTS="$n"
-        n=0
-        for f in "$reports_dir"/restore_*.tsv; do
-            [ -e "$f" ] || continue
-            id="${f##*/restore_}"; id="${id%.tsv}"
-            restore_dir="${MC_STATE_DIR:-}/legacy/reports/restore_${id}.tsv"
-            if [ ! -d "${MC_QUARANTINE_DIR:-/nonexistent}/${id}" ] && [ ! -e "$restore_dir" ]; then
-                n=$(( n + 1 ))
+    [ -n "$cand" ] || return 0
+    MC_DR_LEG_CHECKOUT="$cand"
+    logs_dir="${cand}/logs"; reports_dir="${cand}/reports"
+    for f in "$logs_dir"/cleanup_*.log "$logs_dir"/unreadable_*.txt \
+        "$reports_dir"/report_*.md "$reports_dir"/plan_*.json "$reports_dir"/journal_*.jsonl; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        name="${f##*/}"
+        id="${name#*_}"; id="${id%.*}"
+        [[ "$id" =~ $run_re ]] || continue
+        case "$name" in
+            cleanup_*) MC_DR_LEG_LOGS=$(( MC_DR_LEG_LOGS + 1 )) ;;
+            report_*) MC_DR_LEG_REPORTS=$(( MC_DR_LEG_REPORTS + 1 )) ;;
+        esac
+        case $'\n'"$runs" in
+            *$'\n'"$id"$'\n'*) ;;
+            *) runs="${runs}${id}"$'\n'; MC_DR_LEG_RUNS=$(( MC_DR_LEG_RUNS + 1 )) ;;
+        esac
+    done
+    for f in "$reports_dir"/restore_*.tsv; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        id="${f##*/restore_}"; id="${id%.tsv}"
+        [[ "$id" =~ $run_re ]] || continue
+        qrun="${MC_QUARANTINE_DIR:-/nonexistent}/${id}"
+        if [ -d "$qrun" ] && [ ! -L "$qrun" ]; then
+            if [ ! -f "$qrun/manifest.tsv" ] || [ -L "$qrun/manifest.tsv" ]; then
+                MC_DR_LEG_RESTORE_PENDING=$(( MC_DR_LEG_RESTORE_PENDING + 1 ))
             fi
-        done
-        MC_DR_LEG_ORPHANS="$n"
-    fi
-    # runs already carried over by `migrate` (run.json with "legacy": true)
-    n=0
-    if [ -n "${MC_STATE_DIR:-}" ]; then
-        local re='"legacy"[[:space:]]*:[[:space:]]*true' content seen=0
-        for d in "${MC_STATE_DIR%/}"/runs/*; do
-            [ -d "$d" ] && [ -f "$d/run.json" ] && [ ! -L "$d/run.json" ] || continue
-            seen=$(( seen + 1 )); [ "$seen" -le 2000 ] || break
-            content="$(<"$d/run.json")" 2>/dev/null || continue
-            [ "${#content}" -le 1048576 ] || continue
-            if [[ "$content" =~ $re ]]; then n=$(( n + 1 )); fi
-        done
-    fi
-    MC_DR_LEG_MIGRATED="$n"
+        else
+            restore_file="${MC_STATE_DIR:-/nonexistent}/legacy/reports/restore_${id}.tsv"
+            if [ ! -f "$restore_file" ] || [ -L "$restore_file" ]; then
+                MC_DR_LEG_ORPHANS=$(( MC_DR_LEG_ORPHANS + 1 ))
+            fi
+        fi
+    done
+    [ -n "${MC_STATE_DIR:-}" ] || return 0
+    # Only summaries for run ids found at this source count as migrated.
+    while IFS= read -r id; do
+        [ -n "$id" ] || continue
+        d="${MC_STATE_DIR%/}/runs/$id"
+        [ ! -L "$d" ] && [ -f "$d/run.json" ] && [ ! -L "$d/run.json" ] || continue
+        seen=$(( seen + 1 )); [ "$seen" -le 2000 ] || break
+        _rm_run_timeout "$MC_DR_TIMEOUT" head -c 1048577 "$d/run.json" || continue
+        [ "${#RM_OUT}" -le 1048576 ] || continue
+        id_re='"run_id"[[:space:]]*:[[:space:]]*"'"$id"'"'
+        if [[ "$RM_OUT" =~ $legacy_re && "$RM_OUT" =~ $id_re ]]; then
+            MC_DR_LEG_MIGRATED=$(( MC_DR_LEG_MIGRATED + 1 ))
+        fi
+    done <<< "$runs"
+    return 0
 }
 
 _dr_collect_schedule() {
@@ -466,15 +487,17 @@ _dr_build_checks() {
     else
         _dr_check schedule ok "no LaunchAgent (opt-in: macos-cleanup schedule install)"
     fi
-    # legacy v3 data
-    if [ -n "$MC_DR_LEG_CHECKOUT" ] && [ $(( MC_DR_LEG_LOGS + MC_DR_LEG_REPORTS + MC_DR_LEG_ORPHANS )) -gt 0 ]; then
-        if [ "$MC_DR_LEG_MIGRATED" -gt 0 ]; then
-            _dr_check legacy ok "v3 data in the old checkout was already migrated (${MC_DR_LEG_MIGRATED} run(s))"
+    # Historical reports are optional. Flag only restore data needing attention.
+    if [ "$MC_DR_LEG_ORPHANS" -gt 0 ] || [ "$MC_DR_LEG_RESTORE_PENDING" -gt 0 ]; then
+        _dr_check legacy warn "Historical restore data needs attention (${MC_DR_LEG_ORPHANS} manifest(s) without a quarantine run, ${MC_DR_LEG_RESTORE_PENDING} awaiting import): run macos-cleanup migrate --preview"
+    elif [ "$MC_DR_LEG_RUNS" -gt 0 ]; then
+        if [ "$MC_DR_LEG_MIGRATED" -eq "$MC_DR_LEG_RUNS" ]; then
+            _dr_check legacy ok "Historical runs in this checkout are already in History (${MC_DR_LEG_MIGRATED} run(s))"
         else
-            _dr_check legacy warn "v3 data found in an old checkout (${MC_DR_LEG_LOGS} log(s), ${MC_DR_LEG_REPORTS} report(s), ${MC_DR_LEG_ORPHANS} manifest(s) without a quarantine run): run macos-cleanup migrate --preview"
+            _dr_check legacy ok "Optional history import (${MC_DR_LEG_MIGRATED} of ${MC_DR_LEG_RUNS} runs in History): run macos-cleanup migrate --preview"
         fi
     else
-        _dr_check legacy ok "no v3 data to migrate"
+        _dr_check legacy ok "no historical run data to import"
     fi
     # rules overlay
     _dr_rules_overlay_check

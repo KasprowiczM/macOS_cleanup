@@ -24,7 +24,7 @@ i18n_get_en() {
         dev_caches_desc) echo "Cache for npm, pip, cargo, Homebrew, and unavailable iOS simulators." ;;
         xcode_support_desc) echo "Debugging symbols older than 180 days for connected iOS devices." ;;
         logs_desc) echo "System and application log files older than 30 days." ;;
-        system_caches_desc) echo "System cache in /Library/Caches (SIP protected)." ;;
+        system_caches_desc) echo "System caches in /Library/Caches (report only)." ;;
         docker_desc) echo "Cleanup unused containers, images, and volumes (system prune)." ;;
 
         # Prompts & Interactive
@@ -165,8 +165,10 @@ i18n_get_en() {
         user_caches_ok) echo "No significant items in user caches." ;;
         user_caches_found) echo "User Caches" ;;
         user_caches_top10) echo "Top 10 largest:" ;;
-        system_caches_sip_warn) echo "Note: /Library/Caches is partially protected by SIP" ;;
-        system_caches_ok) echo "No data or no access to system caches." ;;
+        system_caches_sip_warn) echo "Permissions may restrict access to /Library/Caches." ;;
+        system_caches_ok) echo "No system cache data was measured." ;;
+        npx_cache_protected) echo "Keeping the npx cache because it contains protected runtimes, is excluded, or could not be inspected." ;;
+        system_caches_unreadable) echo "Some system caches could not be measured; reported sizes are lower bounds." ;;
         logs_ok) echo "No old logs" ;;
         logs_found) echo "Old logs" ;;
         logs_user) echo "User" ;;
@@ -303,6 +305,10 @@ i18n_get_en() {
         cli_interact_desc1) echo "Interactive mode allows decisions for each category." ;;
         cli_interact_desc2) echo "Detailed consequences are shown before each deletion." ;;
         cli_list_quarantine) echo "Quarantine Entries List" ;;
+        scan_partial_warning) echo "Some locations could not be fully scanned. The reported sizes are lower bounds." ;;
+        cli_unreadable_label) echo "Not fully readable" ;;
+        cli_unreadable_detail) echo "${2:-0} could not be fully read (macOS privacy or permissions); sizes are lower bounds" ;;
+        cli_location_count) if [ "${2:-0}" = 1 ]; then echo "${2:-0} location"; else echo "${2:-0} locations"; fi ;;
         cli_locations) echo "locations" ;;
         cli_macos_incompatible) echo "macOS version incompatible (requires min. 10.15)" ;;
         cli_no_manifest) echo "No quarantine manifest file" ;;
@@ -389,7 +395,7 @@ i18n_get_en() {
         trash_empty) echo "The Trash is empty." ;;
         app_specific_caches_title) echo "App-specific caches (Electron, Adobe, JetBrains...)" ;;
         app_specific_caches_none) echo "No known app caches found (Slack, VS Code, JetBrains, Adobe...)." ;;
-        app_specific_caches_found) echo "App caches: $2 in $3 locations" ;;
+        app_specific_caches_found) echo "App caches: ${2:-0} ($(i18n_get_en cli_location_count "${3:-0}"))" ;;
         logs_section_title) echo "App and system logs (older than $2 days)" ;;
         tmp_section_title) echo "Temporary files (/tmp, /private/tmp)" ;;
         brew_stale_found) echo "Homebrew old versions (brew cleanup): $2" ;;
@@ -411,7 +417,7 @@ i18n_get_en() {
         cat_diagnostic_reports) echo "Crash and diagnostic reports" ;;
         explain_diagnostic_reports) echo "Reports that macOS and apps write after a crash or a hang. They are removed only after you confirm, because you lose the evidence for troubleshooting. Removed items go to quarantine and can be restored." ;;
         cat_system_caches) echo "System caches" ;;
-        explain_system_caches) echo "Caches in /Library/Caches, shared by all users and protected by the system. The tool only reports their size and never deletes them, because removing them needs a manual decision." ;;
+        explain_system_caches) echo "Shared caches in /Library/Caches. This tool reports their size and never removes them; permissions may limit what it can measure." ;;
         cat_tmp) echo "Temporary files" ;;
         explain_tmp) echo "Files in /tmp and /private/tmp. macOS clears them by itself at restart. They are removed only after you confirm, and permanently without quarantine, because a running program may still be using them." ;;
         cat_xcode_derived) echo "Xcode DerivedData" ;;

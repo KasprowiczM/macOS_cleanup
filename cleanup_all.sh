@@ -782,6 +782,23 @@ BANNER
 }
 
 # ---------------------------------------------------------------------------
+# Sort byte quantities before formatting; counts are separate, not byte sizes.
+_print_analysis_category_summary() {
+    local key bytes
+    for key in "${ALL_KNOWN_CATEGORY_KEYS[@]}"; do
+        bytes=$(catbytes_get "$key")
+        (( bytes == 0 )) && continue
+        [[ "$(category_class "$key")" == "count" ]] && continue
+        printf '%s\t%10s  %s:\n' "$bytes" "$(bytes_to_human "$bytes")" "$key"
+    done | LC_ALL=C sort -rn | cut -f2- | sed 's/^/  /'
+    for key in "${ALL_KNOWN_CATEGORY_KEYS[@]}"; do
+        bytes=$(catbytes_get "$key")
+        (( bytes == 0 )) && continue
+        [[ "$(category_class "$key")" == "count" ]] || continue
+        printf '  %10s  %s:\n' "${bytes} $(t "cli_units_pcs")" "$key"
+    done
+}
+
 # run_dry_run_phase — full analysis, generate report, offer to continue
 # ---------------------------------------------------------------------------
 run_dry_run_phase() {
@@ -815,16 +832,7 @@ run_dry_run_phase() {
     # Print category summary
     echo
     print_section "$(t "cli_summary_analysis")"
-    # Render sorted (size first so -h sort works on whole lines)
-    for key in "${ALL_KNOWN_CATEGORY_KEYS[@]}"; do
-        local bytes; bytes=$(catbytes_get "$key")
-        (( bytes == 0 )) && continue
-        if [[ "$(category_class "$key")" == "count" ]]; then
-            printf "  %10s  %s\n" "${bytes} $(t "cli_units_pcs")" "${key}:"
-        else
-            printf "  %10s  %s\n" "$(bytes_to_human "$bytes")" "${key}:"
-        fi
-    done | sort -rh
+    _print_analysis_category_summary
     echo -e "  ${C_DIM}──────────────────────────────────────────${C_RESET}"
     echo -e "  ${C_BOLD}$(headline_total_label): ${C_YELLOW}$(bytes_to_human "$TOTAL_WOULD_FREE_BYTES")${C_RESET}"
     if (( TOTAL_INFORMATIONAL_BYTES > 0 )); then

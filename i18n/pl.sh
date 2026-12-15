@@ -24,7 +24,7 @@ i18n_get_pl() {
         dev_caches_desc) echo "Pamięć podręczna npm, pip, cargo, Homebrew oraz niedostępne symulatory iOS." ;;
         xcode_support_desc) echo "Symbole debugowania starsze niż 180 dni dla podłączonych urządzeń iOS." ;;
         logs_desc) echo "Pliki logów systemowych oraz aplikacji starsze niż 30 dni." ;;
-        system_caches_desc) echo "Pamięć podręczna w /Library/Caches (chroniona przez SIP)." ;;
+        system_caches_desc) echo "Pamięć podręczna w /Library/Caches (tylko raport)." ;;
         docker_desc) echo "Czyszczenie nieużywanych kontenerów, obrazów i wolumenów (system prune)." ;;
 
         # Prompts & Interactive
@@ -165,8 +165,10 @@ i18n_get_pl() {
         user_caches_ok) echo "Brak istotnych elementów w pamięci podręcznej użytkownika." ;;
         user_caches_found) echo "Pamięć podręczna użytkownika" ;;
         user_caches_top10) echo "Top 10 największych:" ;;
-        system_caches_sip_warn) echo "Uwaga: /Library/Caches jest częściowo chroniony przez SIP" ;;
-        system_caches_ok) echo "Brak danych lub brak dostępu do pamięci podręcznej systemu." ;;
+        system_caches_sip_warn) echo "Uprawnienia mogą ograniczać dostęp do /Library/Caches." ;;
+        system_caches_ok) echo "Nie zmierzono danych pamięci podręcznej systemu." ;;
+        npx_cache_protected) echo "Pamięć npx zostaje zachowana, bo zawiera chronione środowiska, jest wykluczona lub nie udało się jej sprawdzić." ;;
+        system_caches_unreadable) echo "Nie udało się zmierzyć części pamięci podręcznej systemu; podane rozmiary są dolnymi granicami." ;;
         logs_ok) echo "Brak starych logów" ;;
         logs_found) echo "Stare logi" ;;
         logs_user) echo "Użytkownik" ;;
@@ -303,6 +305,10 @@ i18n_get_pl() {
         cli_interact_desc1) echo "Tryb interaktywny umożliwia podjęcie decyzji dla każdej kategorii." ;;
         cli_interact_desc2) echo "Przed każdym usunięciem wyświetlane są szczegółowe konsekwencje." ;;
         cli_list_quarantine) echo "Lista wpisów w kwarantannie" ;;
+        scan_partial_warning) echo "Nie udało się w pełni przeskanować niektórych lokalizacji. Podane rozmiary są dolnymi granicami." ;;
+        cli_unreadable_label) echo "Nie w pełni czytelne" ;;
+        cli_unreadable_detail) echo "Nie udało się w pełni odczytać: ${2:-0} (prywatność macOS lub uprawnienia); rozmiary są dolnymi granicami" ;;
+        cli_location_count) case "${2:-0}" in 1) echo "${2:-0} lokalizacja" ;; *[2-4]) case "${2:-0}" in *1[2-4]) echo "${2:-0} lokalizacji" ;; *) echo "${2:-0} lokalizacje" ;; esac ;; *) echo "${2:-0} lokalizacji" ;; esac ;;
         cli_locations) echo "lokalizacjach" ;;
         cli_macos_incompatible) echo "Wersja macOS jest niekompatybilna (wymagana min. 10.15)" ;;
         cli_no_manifest) echo "Brak pliku manifestu kwarantanny" ;;
@@ -389,7 +395,7 @@ i18n_get_pl() {
         trash_empty) echo "Kosz jest pusty." ;;
         app_specific_caches_title) echo "Pamięci podręczne konkretnych aplikacji (Electron, Adobe, JetBrains...)" ;;
         app_specific_caches_none) echo "Brak znanych pamięci podręcznych aplikacji (Slack, VS Code, JetBrains, Adobe...)." ;;
-        app_specific_caches_found) echo "Pamięci podręczne aplikacji: $2 (lokalizacje: $3)" ;;
+        app_specific_caches_found) echo "Pamięci podręczne aplikacji: ${2:-0} ($(i18n_get_pl cli_location_count "${3:-0}"))" ;;
         logs_section_title) echo "Logi aplikacji i systemu (>$2 dni)" ;;
         tmp_section_title) echo "Pliki tymczasowe (/tmp, /private/tmp)" ;;
         brew_stale_found) echo "Homebrew stare wersje (brew cleanup): $2" ;;
@@ -411,7 +417,7 @@ i18n_get_pl() {
         cat_diagnostic_reports) echo "Raporty awarii i diagnostyczne" ;;
         explain_diagnostic_reports) echo "Raporty, które macOS i aplikacje zapisują po awarii lub zawieszeniu. Usuwanie wymaga potwierdzenia, bo tracisz ślady przydatne w diagnostyce. Usunięte pliki trafiają do kwarantanny i można je przywrócić." ;;
         cat_system_caches) echo "Pamięci podręczne systemu" ;;
-        explain_system_caches) echo "Pamięci podręczne w /Library/Caches, wspólne dla wszystkich użytkowników i chronione przez system. Narzędzie tylko raportuje ich rozmiar i nigdy ich nie usuwa, bo to wymaga ręcznej decyzji." ;;
+        explain_system_caches) echo "Wspólne pamięci podręczne w /Library/Caches. Narzędzie raportuje ich rozmiar i nigdy ich nie usuwa; uprawnienia mogą ograniczać pomiar." ;;
         cat_tmp) echo "Pliki tymczasowe" ;;
         explain_tmp) echo "Pliki w /tmp i /private/tmp. macOS sam je czyści przy ponownym uruchomieniu. Usuwanie wymaga potwierdzenia i jest trwałe, bez kwarantanny, bo działający program może jeszcze z nich korzystać." ;;
         cat_xcode_derived) echo "Xcode DerivedData" ;;
